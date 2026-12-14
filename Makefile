@@ -18,6 +18,7 @@ AZRAIslandPrefs_FILES = AZRAIslandPrefsController.m
 AZRAIslandPrefs_FRAMEWORKS = UIKit
 AZRAIslandPrefs_PRIVATE_FRAMEWORKS = Preferences
 AZRAIslandPrefs_INSTALL_PATH = /Library/PreferenceBundles
+AZRAIslandPrefs_RESOURCE_FILES = AZRAIslandPrefs/Root.plist
 AZRAIslandPrefs_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/bundle.mk
