@@ -1,10 +1,128 @@
 
 #import <UIKit/UIKit.h>
+#import <MediaPlayer/MediaPlayer.h>
+#import <CoreFoundation/CoreFoundation.h>
 
 static UIWindow *azraWindow;
 static UIView *azraCapsule;
 static UILabel *azraLabel;
+
 static BOOL azraExpanded = NO;
+
+static CGFloat azraWidth = 180;
+static CGFloat azraHeight = 38;
+static CGFloat azraHorizontal = 0;
+static CGFloat azraVertical = 12;
+static CGFloat azraRadius = 19;
+
+// =====================================
+// Custom Window: Touch Passthrough
+// =====================================
+
+@interface AZRAIslandWindow : UIWindow
+@end
+
+@implementation AZRAIslandWindow
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+
+    if (!azraCapsule || azraCapsule.hidden) {
+        return nil;
+    }
+
+    CGPoint capsulePoint =
+        [azraCapsule convertPoint:point fromView:self];
+
+    if (![azraCapsule pointInside:capsulePoint withEvent:event]) {
+        return nil;
+    }
+
+    return [super hitTest:point withEvent:event];
+}
+
+@end
+
+// =====================================
+// Preferences
+// =====================================
+
+static void AZRALoadPreferences(void) {
+
+    NSUserDefaults *defaults =
+        [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
+
+    azraWidth = [defaults objectForKey:@"width"]
+        ? [defaults doubleForKey:@"width"] : 180;
+
+    azraHeight = [defaults objectForKey:@"height"]
+        ? [defaults doubleForKey:@"height"] : 38;
+
+    azraHorizontal = [defaults objectForKey:@"horizontal"]
+        ? [defaults doubleForKey:@"horizontal"] : 0;
+
+    azraVertical = [defaults objectForKey:@"vertical"]
+        ? [defaults doubleForKey:@"vertical"] : 12;
+
+    azraRadius = [defaults objectForKey:@"radius"]
+        ? [defaults doubleForKey:@"radius"] : azraHeight / 2.0;
+}
+
+// =====================================
+// Layout
+// =====================================
+
+static void AZRAUpdateLayout(BOOL animated) {
+
+    if (!azraWindow || !azraCapsule) return;
+
+    CGRect screen = azraWindow.bounds;
+
+    CGFloat width = azraWidth;
+
+    if (azraExpanded) {
+        width = MIN(azraWidth + 100, screen.size.width - 20);
+    }
+
+    CGFloat height = azraHeight;
+
+    CGFloat x = (screen.size.width - width) / 2.0
+                + azraHorizontal;
+
+    CGFloat y = azraVertical;
+
+    x = MAX(10, MIN(x, screen.size.width - width - 10));
+    y = MAX(0, MIN(y, screen.size.height - height));
+
+    CGRect frame = CGRectMake(x, y, width, height);
+
+    void (^updates)(void) = ^{
+
+        azraCapsule.frame = frame;
+        azraCapsule.layer.cornerRadius =
+            MIN(azraRadius, height / 2.0);
+
+        azraLabel.frame = azraCapsule.bounds;
+        azraLabel.font =
+            [UIFont boldSystemFontOfSize:12];
+
+        azraLabel.text =
+            azraExpanded ? @"AZRA ISLAND" : @"AZRA";
+    };
+
+    if (animated) {
+        [UIView animateWithDuration:0.3
+                              delay:0
+                            options:UIViewAnimationOptionCurveEaseInOut
+                         animations:updates
+                         completion:nil];
+    } else {
+        updates();
+    }
+}
+
+// =====================================
+// Controller
+// =====================================
 
 @interface AZRAIslandController : UIViewController
 @end
@@ -12,19 +130,18 @@ static BOOL azraExpanded = NO;
 @implementation AZRAIslandController
 
 - (void)viewDidLoad {
+
     [super viewDidLoad];
 
     self.view.backgroundColor = UIColor.clearColor;
 
-    azraCapsule = [[UIView alloc] initWithFrame:
-                   CGRectMake(0, 0, 110, 34)];
+    azraCapsule = [[UIView alloc] initWithFrame:CGRectZero];
 
     azraCapsule.backgroundColor = UIColor.blackColor;
-    azraCapsule.layer.cornerRadius = 17;
     azraCapsule.clipsToBounds = YES;
+    azraCapsule.userInteractionEnabled = YES;
 
-    azraLabel = [[UILabel alloc] initWithFrame:
-                 azraCapsule.bounds];
+    azraLabel = [[UILabel alloc] initWithFrame:CGRectZero];
 
     azraLabel.text = @"AZRA";
     azraLabel.textColor = UIColor.whiteColor;
@@ -35,37 +152,50 @@ static BOOL azraExpanded = NO;
     [self.view addSubview:azraCapsule];
 
     UITapGestureRecognizer *tap =
-    [[UITapGestureRecognizer alloc]
-     initWithTarget:self
-     action:@selector(toggleIsland)];
+        [[UITapGestureRecognizer alloc]
+            initWithTarget:self
+            action:@selector(toggleIsland)];
 
     [azraCapsule addGestureRecognizer:tap];
-    azraCapsule.userInteractionEnabled = YES;
+
+    AZRAUpdateLayout(NO);
 }
 
 - (void)toggleIsland {
+
     azraExpanded = !azraExpanded;
 
-    CGFloat width = azraExpanded ? 220 : 110;
-
-    [UIView animateWithDuration:0.35
-                          delay:0
-         usingSpringWithDamping:0.75
-          initialSpringVelocity:0.4
-                        options:UIViewAnimationOptionCurveEaseInOut
-                     animations:^{
-        azraCapsule.frame =
-            CGRectMake(0, 0, width, 34);
-
-        azraLabel.frame = azraCapsule.bounds;
-        azraLabel.text =
-            azraExpanded ? @"AZRA ISLAND" : @"AZRA";
-    } completion:nil];
+    AZRAUpdateLayout(YES);
 }
 
 @end
 
+// =====================================
+// Preference Change Observer
+// =====================================
+
+static void AZRAPreferencesChanged(
+    CFNotificationCenterRef center,
+    void *observer,
+    CFStringRef name,
+    const void *object,
+    CFDictionaryRef userInfo
+) {
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+
+        AZRALoadPreferences();
+        AZRAUpdateLayout(YES);
+
+    });
+}
+
+// =====================================
+// Initialize
+// =====================================
+
 %ctor {
+
     if (![NSBundle.mainBundle.bundleIdentifier
           isEqualToString:@"com.apple.springboard"]) {
         return;
@@ -73,16 +203,15 @@ static BOOL azraExpanded = NO;
 
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW,
-                      (int64_t)(3 * NSEC_PER_SEC)),
+                      (int64_t)(2 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
+
+        AZRALoadPreferences();
 
         CGRect screen = UIScreen.mainScreen.bounds;
 
-        CGFloat width = 110;
-        CGFloat x = (screen.size.width - width) / 2.0;
-
-        azraWindow = [[UIWindow alloc]
-                      initWithFrame:CGRectMake(x, 8, width, 34)];
+        azraWindow = [[AZRAIslandWindow alloc]
+            initWithFrame:screen];
 
         azraWindow.windowLevel = UIWindowLevelStatusBar + 1;
         azraWindow.backgroundColor = UIColor.clearColor;
@@ -90,5 +219,15 @@ static BOOL azraExpanded = NO;
             [AZRAIslandController new];
 
         azraWindow.hidden = NO;
+
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL,
+            AZRAPreferencesChanged,
+            CFSTR("com.azra.island/preferences.changed"),
+            NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately
+        );
+
     });
 }
