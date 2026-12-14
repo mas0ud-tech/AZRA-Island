@@ -12,7 +12,7 @@ TWEAK_NAME = AZRAIsland
 
 AZRAIsland_FILES = Tweak.xm
 AZRAIsland_CFLAGS = -fobjc-arc
-AZRAIsland_FRAMEWORKS = UIKit MediaPlayer
+AZRAIsland_FRAMEWORKS = UIKit MediaPlayer CallKit QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
