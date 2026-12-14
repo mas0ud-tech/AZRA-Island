@@ -9,32 +9,23 @@
 
 - (NSArray *)specifiers {
     if (!_specifiers) {
-        _specifiers = [self loadSpecifiersFromPlistName:
-                       @"Root"
-                       target:self];
+        _specifiers = [self loadSpecifiersFromPlistName:@"Root"
+                                                  target:self];
     }
-
     return _specifiers;
 }
 
-- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
-    NSString *key = [specifier propertyForKey:@"key"];
+- (void)setPreferenceValue:(id)value
+                 specifier:(PSSpecifier *)specifier {
 
+    NSString *key = [specifier propertyForKey:@"key"];
     if (key.length == 0) return;
 
-    NSMutableDictionary *settings =
-        [[NSUserDefaults standardUserDefaults]
-         persistentDomainForName:@"com.azra.island"];
+    NSUserDefaults *defaults =
+        [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
 
-    if (!settings) {
-        settings = [NSMutableDictionary dictionary];
-    }
-
-    settings[key] = value;
-
-    [[NSUserDefaults standardUserDefaults]
-     setPersistentDomain:settings
-     forName:@"com.azra.island"];
+    [defaults setObject:value forKey:key];
+    [defaults synchronize];
 
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
@@ -46,13 +37,17 @@
 }
 
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
+
     NSString *key = [specifier propertyForKey:@"key"];
 
-    NSDictionary *settings =
-        [[NSUserDefaults standardUserDefaults]
-         persistentDomainForName:@"com.azra.island"];
+    NSUserDefaults *defaults =
+        [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
 
-    return settings[key] ?: [specifier propertyForKey:@"default"];
+    id value = [defaults objectForKey:key];
+
+    if (value) return value;
+
+    return [specifier propertyForKey:@"default"];
 }
 
 @end
