@@ -8,6 +8,8 @@ static UIView *azraCapsule;
 static UILabel *azraLabel;
 
 static BOOL azraExpanded = NO;
+static BOOL azraIsCharging = NO;
+static NSInteger azraBatteryPercent = -1;
 
 static CGFloat azraWidth = 180;
 static CGFloat azraHeight = 38;
@@ -16,7 +18,7 @@ static CGFloat azraVertical = 12;
 static CGFloat azraRadius = 19;
 
 // =====================================
-// Custom Window: Touch Passthrough
+// Window - Touch Passthrough
 // =====================================
 
 @interface AZRAIslandWindow : UIWindow
@@ -68,6 +70,59 @@ static void AZRALoadPreferences(void) {
 }
 
 // =====================================
+// Battery
+// =====================================
+
+static void AZRAUpdateBattery(void) {
+
+    UIDevice *device = UIDevice.currentDevice;
+
+    NSInteger level = (NSInteger)round(device.batteryLevel * 100);
+
+    if (device.batteryLevel < 0) {
+        azraBatteryPercent = -1;
+    } else {
+        azraBatteryPercent = level;
+    }
+
+    UIDeviceBatteryState state = device.batteryState;
+
+    azraIsCharging =
+        (state == UIDeviceBatteryStateCharging ||
+         state == UIDeviceBatteryStateFull);
+
+    if (!azraLabel) return;
+
+    NSString *batteryText =
+        azraBatteryPercent >= 0
+        ? [NSString stringWithFormat:@"%ld%%", (long)azraBatteryPercent]
+        : @"Battery";
+
+    NSString *chargingText = azraIsCharging ? @"⚡ " : @"";
+
+    if (azraExpanded) {
+
+        if (state == UIDeviceBatteryStateFull) {
+            azraLabel.text =
+                [NSString stringWithFormat:@"FULL  •  %@", batteryText];
+        }
+        else if (azraIsCharging) {
+            azraLabel.text =
+                [NSString stringWithFormat:@"⚡ CHARGING  •  %@", batteryText];
+        }
+        else {
+            azraLabel.text =
+                [NSString stringWithFormat:@"BATTERY  •  %@", batteryText];
+        }
+
+    } else {
+
+        azraLabel.text =
+            [NSString stringWithFormat:@"%@%@", chargingText, batteryText];
+    }
+}
+
+// =====================================
 // Layout
 // =====================================
 
@@ -98,26 +153,31 @@ static void AZRAUpdateLayout(BOOL animated) {
     void (^updates)(void) = ^{
 
         azraCapsule.frame = frame;
+
         azraCapsule.layer.cornerRadius =
             MIN(azraRadius, height / 2.0);
 
         azraLabel.frame = azraCapsule.bounds;
+
         azraLabel.font =
             [UIFont boldSystemFontOfSize:12];
 
-        azraLabel.text =
-            azraExpanded ? @"AZRA ISLAND" : @"AZRA";
     };
 
     if (animated) {
+
         [UIView animateWithDuration:0.3
                               delay:0
                             options:UIViewAnimationOptionCurveEaseInOut
                          animations:updates
                          completion:nil];
+
     } else {
+
         updates();
     }
+
+    AZRAUpdateBattery();
 }
 
 // =====================================
@@ -135,15 +195,16 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     self.view.backgroundColor = UIColor.clearColor;
 
-    azraCapsule = [[UIView alloc] initWithFrame:CGRectZero];
+    azraCapsule =
+        [[UIView alloc] initWithFrame:CGRectZero];
 
     azraCapsule.backgroundColor = UIColor.blackColor;
     azraCapsule.clipsToBounds = YES;
     azraCapsule.userInteractionEnabled = YES;
 
-    azraLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    azraLabel =
+        [[UILabel alloc] initWithFrame:CGRectZero];
 
-    azraLabel.text = @"AZRA";
     azraLabel.textColor = UIColor.whiteColor;
     azraLabel.textAlignment = NSTextAlignmentCenter;
     azraLabel.font = [UIFont boldSystemFontOfSize:12];
@@ -159,6 +220,23 @@ static void AZRAUpdateLayout(BOOL animated) {
     [azraCapsule addGestureRecognizer:tap];
 
     AZRAUpdateLayout(NO);
+
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+        selector:@selector(batteryChanged:)
+        name:UIDeviceBatteryLevelDidChangeNotification
+        object:nil];
+
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+        selector:@selector(batteryChanged:)
+        name:UIDeviceBatteryStateDidChangeNotification
+        object:nil];
+}
+
+- (void)batteryChanged:(NSNotification *)notification {
+
+    AZRAUpdateBattery();
 }
 
 - (void)toggleIsland {
@@ -166,6 +244,12 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraExpanded = !azraExpanded;
 
     AZRAUpdateLayout(YES);
+}
+
+- (void)dealloc {
+
+    [NSNotificationCenter.defaultCenter
+        removeObserver:self];
 }
 
 @end
@@ -201,6 +285,8 @@ static void AZRAPreferencesChanged(
         return;
     }
 
+    UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW,
                       (int64_t)(2 * NSEC_PER_SEC)),
@@ -208,13 +294,16 @@ static void AZRAPreferencesChanged(
 
         AZRALoadPreferences();
 
+        AZRAUpdateBattery();
+
         CGRect screen = UIScreen.mainScreen.bounds;
 
-        azraWindow = [[AZRAIslandWindow alloc]
-            initWithFrame:screen];
+        azraWindow =
+            [[AZRAIslandWindow alloc] initWithFrame:screen];
 
         azraWindow.windowLevel = UIWindowLevelStatusBar + 1;
         azraWindow.backgroundColor = UIColor.clearColor;
+
         azraWindow.rootViewController =
             [AZRAIslandController new];
 
