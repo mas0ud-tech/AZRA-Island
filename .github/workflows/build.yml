@@ -1,0 +1,53 @@
+
+name: Build AZRA Island
+
+on:
+  push:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Rootless DEB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Theos
+        shell: bash
+        run: |
+          set -e
+          export THEOS="$HOME/theos"
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+
+      - name: Build AZRA Island
+        shell: bash
+        run: |
+          set -e
+          make clean package
+
+      - name: Verify package
+        shell: bash
+        run: |
+          set -e
+          DEB=$(find packages -maxdepth 1 -name "*.deb" -print -quit)
+          if [ -z "$DEB" ]; then
+            echo "ERROR: No DEB package was generated."
+            exit 1
+          fi
+          dpkg-deb --info "$DEB"
+          echo "Package generated: $DEB"
+
+      - name: Upload DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: AZRA-Island-Rootless
+          path: packages/*.deb
+          if-no-files-found: error
