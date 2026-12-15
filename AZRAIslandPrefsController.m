@@ -1,5 +1,8 @@
+
+#import <UIKit/UIKit.h>
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
+#import <CoreFoundation/CoreFoundation.h>
 
 @interface AZRAIslandPrefsController : PSListController
 @end
@@ -32,7 +35,7 @@
                  specifier:(PSSpecifier *)specifier {
 
     NSString *key = [specifier propertyForKey:@"key"];
-    if (key.length == 0) return;
+    if (key.length == 0 || !value) return;
 
     NSUserDefaults *defaults = [self azraDefaults];
 
