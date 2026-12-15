@@ -1,4 +1,3 @@
-
 ARCHS = arm64
 TARGET = iphone:clang:latest:15.0
 
@@ -9,8 +8,8 @@ include $(THEOS)/makefiles/common.mk
 # AZRA ISLAND TWEAK
 TWEAK_NAME = AZRAIsland
 
-AZRAIsland_FILES = Tweak.xm
-AZRAIsland_CFLAGS = -fobjc-arc
+AZRAIsland_FILES = Tweak.xm src/AZRAHotspotCollector.m
+AZRAIsland_CFLAGS = -fobjc-arc -Isrc
 AZRAIsland_FRAMEWORKS = UIKit MediaPlayer QuartzCore CoreTelephony
 AZRAIsland_PRIVATE_FRAMEWORKS = MediaRemote
 
