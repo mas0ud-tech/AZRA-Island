@@ -2,87 +2,107 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<dict>
-    <key>title</key>
-    <string>AZRA Island</string>
+<array>
+    <dict>
+        <key>cell</key>
+        <string>PSGroupCell</string>
+        <key>label</key>
+        <string>AZRA Island</string>
+    </dict>
 
-    <key>items</key>
-    <array>
+    <dict>
+        <key>cell</key>
+        <string>PSSwitchCell</string>
+        <key>label</key>
+        <string>Show on Lock Screen</string>
+        <key>defaults</key>
+        <string>com.azra.island</string>
+        <key>key</key>
+        <string>showOnLockScreen</string>
+        <key>default</key>
+        <true/>
+    </dict>
 
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>Appearance</string>
-        </dict>
+    <dict>
+        <key>cell</key>
+        <string>PSGroupCell</string>
+        <key>label</key>
+        <string>Appearance</string>
+    </dict>
 
-        <dict>
-            <key>cell</key>
-            <string>PSSliderCell</string>
-            <key>label</key>
-            <string>Width</string>
-            <key>key</key>
-            <string>width</string>
-            <key>default</key>
-            <integer>180</integer>
-            <key>min</key>
-            <real>110</real>
-            <key>max</key>
-            <real>280</real>
-        </dict>
+    <dict>
+        <key>cell</key>
+        <string>PSSliderCell</string>
+        <key>label</key>
+        <string>Width</string>
+        <key>defaults</key>
+        <string>com.azra.island</string>
+        <key>key</key>
+        <string>width</string>
+        <key>default</key>
+        <integer>180</integer>
+        <key>min</key>
+        <real>110</real>
+        <key>max</key>
+        <real>280</real>
+    </dict>
 
-        <dict>
-            <key>cell</key>
-            <string>PSSliderCell</string>
-            <key>label</key>
-            <string>Height</string>
-            <key>key</key>
-            <string>height</string>
-            <key>default</key>
-            <integer>38</integer>
-            <key>min</key>
-            <real>28</real>
-            <key>max</key>
-            <real>65</real>
-        </dict>
+    <dict>
+        <key>cell</key>
+        <string>PSSliderCell</string>
+        <key>label</key>
+        <string>Height</string>
+        <key>defaults</key>
+        <string>com.azra.island</string>
+        <key>key</key>
+        <string>height</string>
+        <key>default</key>
+        <integer>38</integer>
+        <key>min</key>
+        <real>28</real>
+        <key>max</key>
+        <real>65</real>
+    </dict>
 
-        <dict>
-            <key>cell</key>
-            <string>PSSliderCell</string>
-            <key>label</key>
-            <string>Horizontal Position</string>
-            <key>key</key>
-            <string>horizontal</string>
-            <key>default</key>
-            <integer>0</integer>
-            <key>min</key>
-            <real>-100</real>
-            <key>max</key>
-            <real>100</real>
-        </dict>
+    <dict>
+        <key>cell</key>
+        <string>PSSliderCell</string>
+        <key>label</key>
+        <string>Horizontal Position</string>
+        <key>defaults</key>
+        <string>com.azra.island</string>
+        <key>key</key>
+        <string>horizontal</string>
+        <key>default</key>
+        <integer>0</integer>
+        <key>min</key>
+        <real>-100</real>
+        <key>max</key>
+        <real>100</real>
+    </dict>
 
-        <dict>
-            <key>cell</key>
-            <string>PSSliderCell</string>
-            <key>label</key>
-            <string>Vertical Position</string>
-            <key>key</key>
-            <string>vertical</string>
-            <key>default</key>
-            <integer>12</integer>
-            <key>min</key>
-            <real>0</real>
-            <key>max</key>
-            <real>100</real>
-        </dict>
+    <dict>
+        <key>cell</key>
+        <string>PSSliderCell</string>
+        <key>label</key>
+        <string>Vertical Position</string>
+        <key>defaults</key>
+        <string>com.azra.island</string>
+        <key>key</key>
+        <string>vertical</string>
+        <key>default</key>
+        <integer>12</integer>
+        <key>min</key>
+        <real>0</real>
+        <key>max</key>
+        <real>100</real>
+    </dict>
 
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>footerText</key>
-            <string>Changes are saved automatically by AZRA Island.</string>
-        </dict>
-
-    </array>
-</dict>
+    <dict>
+        <key>cell</key>
+        <string>PSGroupCell</string>
+        <key>footerText</key>
+        <string>Changes are saved automatically by AZRA Island.</string>
+    </dict>
+</array>
 </plist>
