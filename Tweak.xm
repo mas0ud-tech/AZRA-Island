@@ -340,7 +340,6 @@ static void AZRAOpenCurrentPlayer(void) {
 
     azraLaunchInProgress = YES;
 
-    // Use the already cached SpringBoard workspace.
     if (azraWorkspaceInstance &&
         azraLaunchSelector &&
         [azraWorkspaceInstance respondsToSelector:azraLaunchSelector]) {
@@ -361,7 +360,6 @@ static void AZRAOpenCurrentPlayer(void) {
         return;
     }
 
-    // Fallback: resolve Launch Services only if needed.
     Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
 
     if (workspaceClass) {
@@ -811,21 +809,37 @@ static void AZRASetContentVisibility(
 
     NSUInteger generation = ++azraContentGeneration;
 
-    UIView *musicViews[] = { azraMusicIcon, azraTitle };
-    UIView *batteryViews[] = {
-        azraChargingLabel, azraBatteryRing, azraBatteryPercent
-    };
+    // Use Objective-C collections instead of C arrays.
+    // This supports fast enumeration and block capture.
+    NSMutableArray<UIView *> *musicViews = [NSMutableArray array];
 
-    BOOL showAnyMusic = showMusic;
-    BOOL showAnyBattery = showBattery;
+    if (azraMusicIcon) {
+        [musicViews addObject:azraMusicIcon];
+    }
 
-    UIView *allViews[5] = {
-        musicViews[0], musicViews[1],
-        batteryViews[0], batteryViews[1], batteryViews[2]
-    };
+    if (azraTitle) {
+        [musicViews addObject:azraTitle];
+    }
 
-    for (UIView *view in allViews) {
-        if (!view) continue;
+    NSMutableArray<UIView *> *batteryViews = [NSMutableArray array];
+
+    if (azraChargingLabel) {
+        [batteryViews addObject:azraChargingLabel];
+    }
+
+    if (azraBatteryRing) {
+        [batteryViews addObject:azraBatteryRing];
+    }
+
+    if (azraBatteryPercent) {
+        [batteryViews addObject:azraBatteryPercent];
+    }
+
+    for (UIView *view in musicViews) {
+        view.hidden = NO;
+    }
+
+    for (UIView *view in batteryViews) {
         view.hidden = NO;
     }
 
@@ -834,22 +848,29 @@ static void AZRASetContentVisibility(
                         options:UIViewAnimationOptionBeginFromCurrentState |
                                 UIViewAnimationOptionCurveEaseInOut
                      animations:^{
+
         for (UIView *view in musicViews) {
-            view.alpha = showAnyMusic ? 1.0 : 0.0;
+            view.alpha = showMusic ? 1.0 : 0.0;
         }
 
         for (UIView *view in batteryViews) {
-            view.alpha = showAnyBattery ? 1.0 : 0.0;
+            view.alpha = showBattery ? 1.0 : 0.0;
         }
+
     } completion:^(BOOL finished) {
+
         if (generation != azraContentGeneration) return;
 
-        if (!showAnyMusic) {
-            for (UIView *view in musicViews) view.hidden = YES;
+        if (!showMusic) {
+            for (UIView *view in musicViews) {
+                view.hidden = YES;
+            }
         }
 
-        if (!showAnyBattery) {
-            for (UIView *view in batteryViews) view.hidden = YES;
+        if (!showBattery) {
+            for (UIView *view in batteryViews) {
+                view.hidden = YES;
+            }
         }
     }];
 }
