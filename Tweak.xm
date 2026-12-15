@@ -7,6 +7,7 @@
 #import <objc/message.h>
 #import <dlfcn.h>
 #import <math.h>
+#import <notify.h>
 
 #pragma mark - UI
 
@@ -34,6 +35,8 @@ static BOOL azraShowOnLockScreen = YES;
 static BOOL azraIsLocked = NO;
 static BOOL azraLaunchInProgress = NO;
 
+static int azraLockNotifyToken = NOTIFY_TOKEN_INVALID;
+
 static NSInteger azraBatteryLevel = -1;
 static NSUInteger azraBatteryTimerGeneration = 0;
 static NSUInteger azraContentGeneration = 0;
@@ -56,6 +59,7 @@ static void AZRARefreshUI(void);
 static void AZRAUpdateMedia(void);
 static void AZRAUpdateLayout(BOOL animated);
 static void AZRALoadPreferences(void);
+static void AZRAUpdateLockVisibility(void);
 
 #pragma mark - MediaRemote
 
@@ -82,7 +86,9 @@ static AZRAGetDisplayIDFunction AZRAGetDisplayID;
 @implementation AZRAIslandWindow
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (!azraCapsule || azraCapsule.hidden || !azraCapsule.userInteractionEnabled) {
+    if (!azraCapsule ||
+        azraCapsule.hidden ||
+        !azraCapsule.userInteractionEnabled) {
         return nil;
     }
 
@@ -124,22 +130,24 @@ static void AZRALoadPreferences(void) {
 
     azraWidth = MAX(100, MIN(azraWidth, 400));
     azraHeight = MAX(25, MIN(azraHeight, 100));
-    azraRadius = MAX(0, azraRadius);
+    azraRadius = MAX(0, MIN(azraRadius, azraHeight / 2.0));
 }
 
 #pragma mark - Lock Screen detection
 
 static BOOL AZRADetectLockState(void) {
     Class managerClass = NSClassFromString(@"SBLockScreenManager");
-    if (!managerClass) return NO;
+    if (!managerClass) return azraIsLocked;
 
     SEL sharedSelector = NSSelectorFromString(@"sharedInstance");
-    if (![managerClass respondsToSelector:sharedSelector]) return NO;
+    if (![managerClass respondsToSelector:sharedSelector]) {
+        return azraIsLocked;
+    }
 
     id manager =
         ((id (*)(id, SEL))objc_msgSend)(managerClass, sharedSelector);
 
-    if (!manager) return NO;
+    if (!manager) return azraIsLocked;
 
     NSArray *selectors = @[
         @"isUILocked",
@@ -155,7 +163,7 @@ static BOOL AZRADetectLockState(void) {
         }
     }
 
-    return NO;
+    return azraIsLocked;
 }
 
 static void AZRAUpdateLockVisibility(void) {
@@ -165,6 +173,32 @@ static void AZRAUpdateLockVisibility(void) {
 
     if (azraWindow) {
         azraWindow.hidden = shouldHide;
+    }
+}
+
+static void AZRARegisterLockNotifications(void) {
+    if (azraLockNotifyToken != NOTIFY_TOKEN_INVALID) return;
+
+    int result = notify_register_dispatch(
+        "com.apple.springboard.lockstate",
+        &azraLockNotifyToken,
+        dispatch_get_main_queue(),
+        ^(int token) {
+            uint64_t state = 0;
+
+            if (notify_get_state(token, &state) == NOTIFY_STATUS_OK) {
+                azraIsLocked = (state != 0);
+            } else {
+                azraIsLocked = AZRADetectLockState();
+            }
+
+            AZRAUpdateLockVisibility();
+            AZRARefreshUI();
+        }
+    );
+
+    if (result != NOTIFY_STATUS_OK) {
+        azraLockNotifyToken = NOTIFY_TOKEN_INVALID;
     }
 }
 
@@ -317,49 +351,7 @@ static void AZRAUpdateApplicationIcon(int pid) {
 #pragma mark - Fast player launch
 
 static void AZRAPreparePlayerLauncher(void) {
-    azraWorkspaceClass = NSClassFromString(@"SBMainWorkspace");
-    if (!azraWorkspaceClass) return;
-
-    azraLaunchSelector =
-        NSSelectorFromString(@"launchApplicationWithBundleIdentifier:");
-
-    SEL sharedSelector = NSSelectorFromString(@"sharedInstance");
-
-    if ([azraWorkspaceClass respondsToSelector:sharedSelector]) {
-        azraWorkspaceInstance =
-            ((id (*)(id, SEL))objc_msgSend)(
-                azraWorkspaceClass, sharedSelector
-            );
-    }
-}
-
-static void AZRAOpenCurrentPlayer(void) {
-    NSString *bundleID = azraNowPlayingBundleID;
-
-    if (!bundleID.length || azraLaunchInProgress) return;
-
-    azraLaunchInProgress = YES;
-
-    if (azraWorkspaceInstance &&
-        azraLaunchSelector &&
-        [azraWorkspaceInstance respondsToSelector:azraLaunchSelector]) {
-
-        ((BOOL (*)(id, SEL, id))objc_msgSend)(
-            azraWorkspaceInstance,
-            azraLaunchSelector,
-            bundleID
-        );
-
-        dispatch_after(
-            dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
-            dispatch_get_main_queue(), ^{
-                azraLaunchInProgress = NO;
-            }
-        );
-
-        return;
-    }
-
+    // Prepare LaunchServices first.
     Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
 
     if (workspaceClass) {
@@ -368,22 +360,65 @@ static void AZRAOpenCurrentPlayer(void) {
         if ([workspaceClass respondsToSelector:defaultSelector]) {
             id workspace =
                 ((id (*)(id, SEL))objc_msgSend)(
-                    workspaceClass, defaultSelector
+                    workspaceClass,
+                    defaultSelector
                 );
 
             SEL openSelector =
                 NSSelectorFromString(@"openApplicationWithBundleID:");
 
-            if ([workspace respondsToSelector:openSelector]) {
-                ((BOOL (*)(id, SEL, id))objc_msgSend)(
-                    workspace, openSelector, bundleID
-                );
+            if (workspace && [workspace respondsToSelector:openSelector]) {
+                azraWorkspaceClass = workspaceClass;
+                azraWorkspaceInstance = workspace;
+                azraLaunchSelector = openSelector;
+                return;
             }
         }
     }
 
+    // Fallback to SpringBoard workspace.
+    azraWorkspaceClass = NSClassFromString(@"SBMainWorkspace");
+    if (!azraWorkspaceClass) return;
+
+    SEL sharedSelector = NSSelectorFromString(@"sharedInstance");
+
+    if ([azraWorkspaceClass respondsToSelector:sharedSelector]) {
+        azraWorkspaceInstance =
+            ((id (*)(id, SEL))objc_msgSend)(
+                azraWorkspaceClass,
+                sharedSelector
+            );
+    }
+
+    azraLaunchSelector =
+        NSSelectorFromString(@"launchApplicationWithBundleIdentifier:");
+}
+
+static void AZRAOpenCurrentPlayer(void) {
+    NSString *bundleID = azraNowPlayingBundleID;
+
+    if (!bundleID.length || azraLaunchInProgress) return;
+
+    if (!azraWorkspaceInstance || !azraLaunchSelector ||
+        ![azraWorkspaceInstance respondsToSelector:azraLaunchSelector]) {
+        AZRAPreparePlayerLauncher();
+    }
+
+    if (!azraWorkspaceInstance || !azraLaunchSelector ||
+        ![azraWorkspaceInstance respondsToSelector:azraLaunchSelector]) {
+        return;
+    }
+
+    azraLaunchInProgress = YES;
+
+    ((BOOL (*)(id, SEL, id))objc_msgSend)(
+        azraWorkspaceInstance,
+        azraLaunchSelector,
+        bundleID
+    );
+
     dispatch_after(
-        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
             azraLaunchInProgress = NO;
         }
@@ -809,39 +844,19 @@ static void AZRASetContentVisibility(
 
     NSUInteger generation = ++azraContentGeneration;
 
-    // Use Objective-C collections instead of C arrays.
-    // This supports fast enumeration and block capture.
     NSMutableArray<UIView *> *musicViews = [NSMutableArray array];
 
-    if (azraMusicIcon) {
-        [musicViews addObject:azraMusicIcon];
-    }
-
-    if (azraTitle) {
-        [musicViews addObject:azraTitle];
-    }
+    if (azraMusicIcon) [musicViews addObject:azraMusicIcon];
+    if (azraTitle) [musicViews addObject:azraTitle];
 
     NSMutableArray<UIView *> *batteryViews = [NSMutableArray array];
 
-    if (azraChargingLabel) {
-        [batteryViews addObject:azraChargingLabel];
-    }
+    if (azraChargingLabel) [batteryViews addObject:azraChargingLabel];
+    if (azraBatteryRing) [batteryViews addObject:azraBatteryRing];
+    if (azraBatteryPercent) [batteryViews addObject:azraBatteryPercent];
 
-    if (azraBatteryRing) {
-        [batteryViews addObject:azraBatteryRing];
-    }
-
-    if (azraBatteryPercent) {
-        [batteryViews addObject:azraBatteryPercent];
-    }
-
-    for (UIView *view in musicViews) {
-        view.hidden = NO;
-    }
-
-    for (UIView *view in batteryViews) {
-        view.hidden = NO;
-    }
+    for (UIView *view in musicViews) view.hidden = NO;
+    for (UIView *view in batteryViews) view.hidden = NO;
 
     [UIView animateWithDuration:0.4
                           delay:0
@@ -862,15 +877,11 @@ static void AZRASetContentVisibility(
         if (generation != azraContentGeneration) return;
 
         if (!showMusic) {
-            for (UIView *view in musicViews) {
-                view.hidden = YES;
-            }
+            for (UIView *view in musicViews) view.hidden = YES;
         }
 
         if (!showBattery) {
-            for (UIView *view in batteryViews) {
-                view.hidden = YES;
-            }
+            for (UIView *view in batteryViews) view.hidden = YES;
         }
     }];
 }
@@ -882,7 +893,6 @@ static void AZRARefreshUI(void) {
 
     AZRAUpdateLockVisibility();
 
-    // Keep the black capsule visible when idle.
     azraCapsule.hidden = NO;
     azraCapsule.backgroundColor = UIColor.blackColor;
 
@@ -970,7 +980,8 @@ static void AZRARefreshUI(void) {
             initWithTarget:self
             action:@selector(handleLongPress:)];
 
-    longPress.minimumPressDuration = 0.30;
+    // Faster long-press response.
+    longPress.minimumPressDuration = 0.25;
     longPress.cancelsTouchesInView = YES;
     longPress.allowableMovement = 18;
 
@@ -1057,6 +1068,8 @@ static void AZRAPreferencesChanged(
 
     UIDevice.currentDevice.batteryMonitoringEnabled = YES;
 
+    AZRARegisterLockNotifications();
+
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
@@ -1073,6 +1086,8 @@ static void AZRAPreferencesChanged(
         AZRAPreparePlayerLauncher();
 
         AZRAUpdateLockVisibility();
+
+        // Explicitly show the overlay window.
         azraWindow.hidden = azraIsLocked && !azraShowOnLockScreen;
 
         AZRAInitializeMediaRemote();
