@@ -1,4 +1,3 @@
-
 #import <UIKit/UIKit.h>
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
@@ -38,7 +37,6 @@
     if (key.length == 0 || !value) return;
 
     NSUserDefaults *defaults = [self azraDefaults];
-
     [defaults setObject:value forKey:key];
     [defaults synchronize];
 
@@ -50,12 +48,9 @@
     NSString *key = [specifier propertyForKey:@"key"];
     if (key.length == 0) return nil;
 
-    NSUserDefaults *defaults = [self azraDefaults];
-    id value = [defaults objectForKey:key];
+    id value = [[self azraDefaults] objectForKey:key];
 
-    if (value) {
-        return value;
-    }
+    if (value) return value;
 
     return [specifier propertyForKey:@"default"];
 }
