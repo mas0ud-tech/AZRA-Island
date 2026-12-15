@@ -1,4 +1,3 @@
-
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
 
@@ -15,18 +14,11 @@
     return _specifiers;
 }
 
-- (void)setPreferenceValue:(id)value
-                 specifier:(PSSpecifier *)specifier {
+- (NSUserDefaults *)azraDefaults {
+    return [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
+}
 
-    NSString *key = [specifier propertyForKey:@"key"];
-    if (key.length == 0) return;
-
-    NSUserDefaults *defaults =
-        [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
-
-    [defaults setObject:value forKey:key];
-    [defaults synchronize];
-
+- (void)notifyPreferencesChanged {
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.azra.island/preferences.changed"),
@@ -36,16 +28,31 @@
     );
 }
 
+- (void)setPreferenceValue:(id)value
+                 specifier:(PSSpecifier *)specifier {
+
+    NSString *key = [specifier propertyForKey:@"key"];
+    if (key.length == 0) return;
+
+    NSUserDefaults *defaults = [self azraDefaults];
+
+    [defaults setObject:value forKey:key];
+    [defaults synchronize];
+
+    [self notifyPreferencesChanged];
+}
+
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
 
     NSString *key = [specifier propertyForKey:@"key"];
+    if (key.length == 0) return nil;
 
-    NSUserDefaults *defaults =
-        [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
-
+    NSUserDefaults *defaults = [self azraDefaults];
     id value = [defaults objectForKey:key];
 
-    if (value) return value;
+    if (value) {
+        return value;
+    }
 
     return [specifier propertyForKey:@"default"];
 }
