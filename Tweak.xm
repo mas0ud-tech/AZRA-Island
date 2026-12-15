@@ -8,25 +8,40 @@
 #import <dlfcn.h>
 #import <math.h>
 
+// =====================================
+// Global UI
+// =====================================
+
 static UIWindow *azraWindow;
 static UIView *azraCapsule;
 static UILabel *azraTitle;
 static UIImageView *azraMusicIcon;
+
 static UIView *azraBatteryView;
 static UIView *azraBatteryFill;
+static UIView *azraBatteryTip;
 static UILabel *azraBatteryPercent;
 static UILabel *azraChargingLabel;
+
 static NSMutableArray<UIView *> *azraBars;
+
+// =====================================
+// State
+// =====================================
 
 static BOOL azraExpanded = NO;
 static BOOL azraIsCharging = NO;
 static BOOL azraIsPlaying = NO;
 static BOOL azraEqualizerRunning = NO;
+
 static BOOL azraBatteryInitialized = NO;
 static BOOL azraPreviousCharging = NO;
+static BOOL azraChargingNoticeActive = NO;
 
 static NSInteger azraBatteryLevel = -1;
+
 static NSUInteger azraBatteryTimerGeneration = 0;
+static NSTimeInterval azraChargingStartedAt = 0;
 
 static NSString *azraTrackTitle = nil;
 static NSString *azraArtist = nil;
@@ -38,6 +53,10 @@ static CGFloat azraHorizontal = 0;
 static CGFloat azraVertical = 12;
 static CGFloat azraRadius = 19;
 
+// =====================================
+// MediaRemote
+// =====================================
+
 typedef void (^AZRAMediaInfoBlock)(CFDictionaryRef);
 typedef void (^AZRAMediaPlayingBlock)(Boolean);
 typedef void (^AZRAMediaPIDBlock)(int);
@@ -45,9 +64,11 @@ typedef void (^AZRAMediaPIDBlock)(int);
 typedef void (*AZRAGetInfoFunction)(
     dispatch_queue_t, AZRAMediaInfoBlock
 );
+
 typedef void (*AZRAGetPlayingFunction)(
     dispatch_queue_t, AZRAMediaPlayingBlock
 );
+
 typedef void (*AZRAGetPIDFunction)(
     dispatch_queue_t, AZRAMediaPIDBlock
 );
@@ -57,6 +78,8 @@ static AZRAGetPlayingFunction AZRAGetPlaying = NULL;
 static AZRAGetPIDFunction AZRAGetPID = NULL;
 
 static void AZRARefreshUI(void);
+static void AZRAUpdateMedia(void);
+static void AZRAScheduleMediaRefresh(void);
 
 // =====================================
 // Window
@@ -68,13 +91,16 @@ static void AZRARefreshUI(void);
 @implementation AZRAIslandWindow
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (!azraCapsule || azraCapsule.hidden) return nil;
+    if (!azraCapsule || azraCapsule.hidden) {
+        return nil;
+    }
 
     CGPoint converted =
         [azraCapsule convertPoint:point fromView:self];
 
-    if (![azraCapsule pointInside:converted withEvent:event])
+    if (![azraCapsule pointInside:converted withEvent:event]) {
         return nil;
+    }
 
     return [super hitTest:point withEvent:event];
 }
@@ -103,74 +129,114 @@ static void AZRALoadPreferences(void) {
 
     azraRadius = [defaults objectForKey:@"radius"]
         ? [defaults doubleForKey:@"radius"] : azraHeight / 2.0;
+
+    azraWidth = MAX(100, azraWidth);
+    azraHeight = MAX(25, azraHeight);
+    azraRadius = MAX(0, azraRadius);
 }
 
 // =====================================
-// Application Icon
+// Custom Music Icons
 // =====================================
 
-static UIImage *AZRAGetApplicationIcon(NSString *bundleID) {
-    if (!bundleID.length) return nil;
+static UIImage *AZRAMakeSpotifyIcon(void) {
+    CGFloat size = 72;
 
-    Class controllerClass =
-        NSClassFromString(@"SBApplicationController");
+    UIGraphicsBeginImageContextWithOptions(
+        CGSizeMake(size, size), NO, 0
+    );
 
-    if (!controllerClass) return nil;
+    CGContextRef context = UIGraphicsGetCurrentContext();
 
-    id controller =
-        ((id (*)(id, SEL))objc_msgSend)(
-            controllerClass,
-            NSSelectorFromString(@"sharedInstance")
-        );
-
-    if (!controller) return nil;
-
-    SEL appSelector =
-        NSSelectorFromString(@"applicationWithBundleIdentifier:");
-
-    if (![controller respondsToSelector:appSelector]) return nil;
-
-    id app =
-        ((id (*)(id, SEL, id))objc_msgSend)(
-            controller, appSelector, bundleID
-        );
-
-    if (!app) return nil;
-
-    SEL iconSelector = NSSelectorFromString(@"icon");
-
-    if (![app respondsToSelector:iconSelector]) return nil;
-
-    id icon =
-        ((id (*)(id, SEL))objc_msgSend)(app, iconSelector);
-
-    if ([icon isKindOfClass:UIImage.class]) return icon;
-    if (!icon) return nil;
-
-    SEL imageSelector = NSSelectorFromString(@"getIconImage:");
-
-    if ([icon respondsToSelector:imageSelector]) {
-        UIImage *image =
-            ((id (*)(id, SEL, int))objc_msgSend)(
-                icon, imageSelector, 2
-            );
-
-        if ([image isKindOfClass:UIImage.class]) return image;
+    if (!context) {
+        UIGraphicsEndImageContext();
+        return nil;
     }
 
-    SEL generateSelector =
-        NSSelectorFromString(@"generateIconImage:");
+    // White circular background
+    [[UIColor whiteColor] setFill];
 
-    if ([icon respondsToSelector:generateSelector]) {
-        UIImage *image =
-            ((id (*)(id, SEL, int))objc_msgSend)(
-                icon, generateSelector, 2
-            );
+    CGContextFillEllipseInRect(
+        context,
+        CGRectMake(2, 2, size - 4, size - 4)
+    );
 
-        if ([image isKindOfClass:UIImage.class]) return image;
+    [[UIColor blackColor] setStroke];
+
+    // Spotify wave 1
+    UIBezierPath *wave1 = [UIBezierPath bezierPath];
+    wave1.lineWidth = 7;
+    wave1.lineCapStyle = kCGLineCapRound;
+
+    [wave1 moveToPoint:CGPointMake(17, 25)];
+    [wave1 addCurveToPoint:CGPointMake(56, 35)
+             controlPoint1:CGPointMake(32, 18)
+             controlPoint2:CGPointMake(47, 27)];
+
+    [wave1 stroke];
+
+    // Spotify wave 2
+    UIBezierPath *wave2 = [UIBezierPath bezierPath];
+    wave2.lineWidth = 6;
+    wave2.lineCapStyle = kCGLineCapRound;
+
+    [wave2 moveToPoint:CGPointMake(19, 38)];
+    [wave2 addCurveToPoint:CGPointMake(51, 46)
+             controlPoint1:CGPointMake(33, 32)
+             controlPoint2:CGPointMake(43, 39)];
+
+    [wave2 stroke];
+
+    // Spotify wave 3
+    UIBezierPath *wave3 = [UIBezierPath bezierPath];
+    wave3.lineWidth = 5;
+    wave3.lineCapStyle = kCGLineCapRound;
+
+    [wave3 moveToPoint:CGPointMake(22, 51)];
+    [wave3 addCurveToPoint:CGPointMake(46, 57)
+             controlPoint1:CGPointMake(33, 47)
+             controlPoint2:CGPointMake(40, 52)];
+
+    [wave3 stroke];
+
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+
+    UIGraphicsEndImageContext();
+
+    return image;
+}
+
+static UIImage *AZRAMakeGenericPlayerIcon(void) {
+    CGFloat size = 48;
+
+    UIGraphicsBeginImageContextWithOptions(
+        CGSizeMake(size, size), NO, 0
+    );
+
+    UIBezierPath *triangle = [UIBezierPath bezierPath];
+
+    [triangle moveToPoint:CGPointMake(14, 7)];
+    [triangle addLineToPoint:CGPointMake(40, 24)];
+    [triangle addLineToPoint:CGPointMake(14, 41)];
+    [triangle closePath];
+
+    [[UIColor whiteColor] setFill];
+    [triangle fill];
+
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+
+    UIGraphicsEndImageContext();
+
+    return image;
+}
+
+static UIImage *AZRAGetMusicIcon(void) {
+    if ([azraNowPlayingBundleID
+         isEqualToString:@"com.spotify.client"]) {
+        return AZRAMakeSpotifyIcon();
     }
 
-    return nil;
+    return AZRAMakeGenericPlayerIcon();
 }
 
 static void AZRAUpdateApplicationIcon(int pid) {
@@ -189,13 +255,13 @@ static void AZRAUpdateApplicationIcon(int pid) {
 
     if (!controller) return;
 
-    SEL pidSelector = NSSelectorFromString(@"applicationWithPID:");
+    SEL selector = NSSelectorFromString(@"applicationWithPID:");
 
-    if (![controller respondsToSelector:pidSelector]) return;
+    if (![controller respondsToSelector:selector]) return;
 
     id app =
         ((id (*)(id, SEL, int))objc_msgSend)(
-            controller, pidSelector, pid
+            controller, selector, pid
         );
 
     if (!app) return;
@@ -211,23 +277,56 @@ static void AZRAUpdateApplicationIcon(int pid) {
         );
 
     if (![bundleID isKindOfClass:NSString.class] ||
-        !bundleID.length) return;
+        !bundleID.length) {
+        return;
+    }
 
     azraNowPlayingBundleID = [bundleID copy];
 
-    UIImage *icon = AZRAGetApplicationIcon(bundleID);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (azraMusicIcon && azraIsPlaying) {
+            azraMusicIcon.image = AZRAGetMusicIcon();
+        }
 
-    if (icon && azraMusicIcon) {
-        azraMusicIcon.image = icon;
-        azraMusicIcon.tintColor = UIColor.clearColor;
-    }
+        AZRARefreshUI();
+    });
 }
 
 // =====================================
 // Battery
 // =====================================
 
-static void AZRAUpdateBattery(void) {
+static BOOL AZRAIsDeviceCharging(void) {
+    UIDeviceBatteryState state = UIDevice.currentDevice.batteryState;
+
+    return state == UIDeviceBatteryStateCharging ||
+           state == UIDeviceBatteryStateFull;
+}
+
+static void AZRAScheduleBatteryNotice(void) {
+    NSUInteger generation = ++azraBatteryTimerGeneration;
+
+    azraChargingStartedAt =
+        [NSDate timeIntervalSinceReferenceDate];
+
+    azraChargingNoticeActive = YES;
+
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW,
+                      (int64_t)(3 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+
+        if (generation != azraBatteryTimerGeneration) {
+            return;
+        }
+
+        azraChargingNoticeActive = NO;
+
+        AZRARefreshUI();
+    });
+}
+
+static BOOL AZRAUpdateBattery(void) {
     UIDevice *device = UIDevice.currentDevice;
 
     CGFloat level = device.batteryLevel;
@@ -235,30 +334,34 @@ static void AZRAUpdateBattery(void) {
     azraBatteryLevel = level < 0
         ? -1 : (NSInteger)round(level * 100);
 
-    UIDeviceBatteryState state = device.batteryState;
+    BOOL charging = AZRAIsDeviceCharging();
 
-    BOOL charging =
-        state == UIDeviceBatteryStateCharging ||
-        state == UIDeviceBatteryStateFull;
-
-    NSTimeInterval now =
-        [NSDate timeIntervalSinceReferenceDate];
-
-    // Detect initial state or a new charging session.
+    // Initial battery state
     if (!azraBatteryInitialized) {
         azraBatteryInitialized = YES;
+        azraPreviousCharging = charging;
 
         if (charging) {
-            azraBatteryTimerGeneration++;
+            AZRAScheduleBatteryNotice();
         }
-    } else if (charging && !azraPreviousCharging) {
+    }
+    // A new charging session
+    else if (charging && !azraPreviousCharging) {
+        AZRAScheduleBatteryNotice();
+    }
+    // Charger disconnected
+    else if (!charging && azraPreviousCharging) {
         azraBatteryTimerGeneration++;
+        azraChargingNoticeActive = NO;
+        azraChargingStartedAt = 0;
     }
 
     azraPreviousCharging = charging;
     azraIsCharging = charging;
 
-    if (!azraBatteryView) return;
+    if (!azraBatteryView) {
+        return NO;
+    }
 
     azraBatteryPercent.text = azraBatteryLevel >= 0
         ? [NSString stringWithFormat:@"%ld%%",
@@ -268,96 +371,82 @@ static void AZRAUpdateBattery(void) {
     CGFloat progress = azraBatteryLevel >= 0
         ? azraBatteryLevel / 100.0 : 0;
 
+    CGFloat availableWidth =
+        MAX(0, azraBatteryView.bounds.size.width - 4);
+
     CGRect fillFrame = azraBatteryFill.frame;
-    fillFrame.size.width =
-        MAX(0, (azraBatteryView.bounds.size.width - 4) * progress);
+
+    fillFrame.size.width = availableWidth * progress;
 
     azraBatteryFill.frame = fillFrame;
 
     BOOL showBattery =
-        charging &&
-        !azraIsPlaying &&
-        azraBatteryTimerGeneration > 0;
-
-    // The timer is scheduled only on a charging transition.
-    // A generation token prevents an old timer hiding a new session.
-    static NSUInteger scheduledGeneration = 0;
-
-    if (charging &&
-        scheduledGeneration != azraBatteryTimerGeneration) {
-
-        scheduledGeneration = azraBatteryTimerGeneration;
-
-        NSUInteger thisGeneration = scheduledGeneration;
-
-        dispatch_after(
-            dispatch_time(DISPATCH_TIME_NOW,
-                          (int64_t)(3 * NSEC_PER_SEC)),
-            dispatch_get_main_queue(), ^{
-
-            if (thisGeneration != azraBatteryTimerGeneration)
-                return;
-
-            AZRARefreshUI();
-        });
-    }
-
-    // Use the charging transition timestamp.
-    static NSTimeInterval chargingStartedAt = 0;
-
-    if (charging && chargingStartedAt == 0) {
-        chargingStartedAt = now;
-    }
-
-    if (!charging) {
-        chargingStartedAt = 0;
-    }
-
-    showBattery =
-        charging &&
-        !azraIsPlaying &&
-        chargingStartedAt > 0 &&
-        (now - chargingStartedAt) < 3.0;
+        charging && azraChargingNoticeActive;
 
     azraBatteryView.hidden = !showBattery;
     azraBatteryPercent.hidden = !showBattery;
     azraChargingLabel.hidden = !showBattery;
 
     if (showBattery) {
-        azraBatteryFill.backgroundColor = UIColor.systemGreenColor;
+        UIDeviceBatteryState state = device.batteryState;
+
         azraChargingLabel.text =
-            state == UIDeviceBatteryStateFull ? @"FULL" : @"CHARGING";
+            state == UIDeviceBatteryStateFull
+            ? @"FULL"
+            : @"CHARGING";
     }
+
+    return showBattery;
 }
 
 // =====================================
 // Equalizer
 // =====================================
 
+static void AZRAStopEqualizer(void) {
+    azraEqualizerRunning = NO;
+
+    for (UIView *bar in azraBars) {
+        [bar.layer removeAnimationForKey:@"azra.equalizer"];
+
+        bar.transform = CGAffineTransformIdentity;
+        bar.hidden = YES;
+    }
+}
+
 static void AZRAStartEqualizer(void) {
-    if (azraEqualizerRunning || !azraBars.count) return;
+    if (azraEqualizerRunning || !azraBars.count) {
+        return;
+    }
 
     azraEqualizerRunning = YES;
 
-    for (UIView *bar in azraBars) {
+    NSArray *patterns = @[
+        @[@0.20, @0.85, @0.38, @1.00, @0.48, @0.72, @0.25, @0.90],
+        @[@0.90, @0.30, @0.75, @0.25, @1.00, @0.42, @0.80, @0.20],
+        @[@0.35, @1.00, @0.25, @0.70, @0.40, @0.90, @0.20, @0.65],
+        @[@0.75, @0.20, @0.95, @0.35, @0.65, @0.25, @1.00, @0.40]
+    ];
+
+    NSArray *keyTimes = @[
+        @0.0, @0.14, @0.29, @0.43,
+        @0.57, @0.71, @0.86, @1.0
+    ];
+
+    for (NSInteger i = 0; i < azraBars.count; i++) {
+        UIView *bar = azraBars[i];
+
         [bar.layer removeAnimationForKey:@"azra.equalizer"];
 
         bar.hidden = NO;
         bar.transform = CGAffineTransformIdentity;
 
         CAKeyframeAnimation *animation =
-            [CAKeyframeAnimation animationWithKeyPath:@"transform.scale.y"];
+            [CAKeyframeAnimation animationWithKeyPath:
+                @"transform.scale.y"];
 
-        // Each bar has its own changing height pattern.
-        animation.values = @[
-            @0.20, @0.85, @0.38, @1.00,
-            @0.48, @0.72, @0.25, @0.90
-        ];
-
-        animation.keyTimes = @[
-            @0.0, @0.14, @0.29, @0.43,
-            @0.57, @0.71, @0.86, @1.0
-        ];
+        animation.values = patterns[i % patterns.count];
+        animation.keyTimes = keyTimes;
 
         animation.duration =
             0.55 + (arc4random_uniform(65) / 100.0);
@@ -365,26 +454,18 @@ static void AZRAStartEqualizer(void) {
         animation.autoreverses = YES;
         animation.repeatCount = HUGE_VALF;
         animation.calculationMode = kCAAnimationCubic;
+
         animation.timingFunction =
-            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+            [CAMediaTimingFunction functionWithName:
+                kCAMediaTimingFunctionEaseInEaseOut];
 
         [bar.layer addAnimation:animation
                          forKey:@"azra.equalizer"];
     }
 }
 
-static void AZRAStopEqualizer(void) {
-    azraEqualizerRunning = NO;
-
-    for (UIView *bar in azraBars) {
-        [bar.layer removeAnimationForKey:@"azra.equalizer"];
-        bar.transform = CGAffineTransformIdentity;
-        bar.hidden = YES;
-    }
-}
-
 // =====================================
-// MediaRemote
+// Media Info
 // =====================================
 
 static NSString *AZRAStringFromDictionary(
@@ -404,7 +485,9 @@ static NSString *AZRAStringFromDictionary(
 }
 
 static void AZRAUpdateMedia(void) {
-    if (!AZRAGetInfo || !AZRAGetPlaying) return;
+    if (!AZRAGetInfo || !AZRAGetPlaying) {
+        return;
+    }
 
     if (AZRAGetPID) {
         AZRAGetPID(dispatch_get_main_queue(), ^(int pid) {
@@ -415,16 +498,22 @@ static void AZRAUpdateMedia(void) {
     AZRAGetPlaying(dispatch_get_main_queue(),
         ^(Boolean playing) {
 
-        azraIsPlaying = playing;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            azraIsPlaying = playing;
+        });
 
         AZRAGetInfo(dispatch_get_main_queue(),
             ^(CFDictionaryRef rawInfo) {
 
             NSDictionary *info = rawInfo
-                ? (__bridge NSDictionary *)rawInfo : nil;
+                ? (__bridge NSDictionary *)rawInfo
+                : nil;
+
+            NSString *title = nil;
+            NSString *artist = nil;
 
             if (info) {
-                azraTrackTitle = AZRAStringFromDictionary(
+                title = AZRAStringFromDictionary(
                     info,
                     @[
                         @"kMRMediaRemoteNowPlayingInfoTitle",
@@ -433,7 +522,7 @@ static void AZRAUpdateMedia(void) {
                     ]
                 );
 
-                azraArtist = AZRAStringFromDictionary(
+                artist = AZRAStringFromDictionary(
                     info,
                     @[
                         @"kMRMediaRemoteNowPlayingInfoArtist",
@@ -441,12 +530,13 @@ static void AZRAUpdateMedia(void) {
                         @"Artist"
                     ]
                 );
-            } else {
-                azraTrackTitle = nil;
-                azraArtist = nil;
             }
 
             dispatch_async(dispatch_get_main_queue(), ^{
+                azraIsPlaying = playing;
+                azraTrackTitle = [title copy];
+                azraArtist = [artist copy];
+
                 AZRARefreshUI();
             });
         });
@@ -459,7 +549,9 @@ static void AZRAInitializeMediaRemote(void) {
         RTLD_NOW
     );
 
-    if (!handle) return;
+    if (!handle) {
+        return;
+    }
 
     AZRAGetInfo = (AZRAGetInfoFunction)dlsym(
         handle, "MRMediaRemoteGetNowPlayingInfo"
@@ -477,18 +569,38 @@ static void AZRAInitializeMediaRemote(void) {
 }
 
 // =====================================
+// Periodic Media Refresh
+// =====================================
+
+static void AZRAScheduleMediaRefresh(void) {
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW,
+                      (int64_t)(2 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+
+        AZRAUpdateMedia();
+        AZRAScheduleMediaRefresh();
+    });
+}
+
+// =====================================
 // Layout
 // =====================================
 
 static void AZRAUpdateLayout(BOOL animated) {
-    if (!azraWindow || !azraCapsule) return;
+    if (!azraWindow || !azraCapsule) {
+        return;
+    }
 
     CGRect screen = azraWindow.bounds;
 
     CGFloat width = azraWidth;
 
     if (azraExpanded) {
-        width = MIN(azraWidth + 100, screen.size.width - 20);
+        width = MIN(
+            azraWidth + 100,
+            screen.size.width - 20
+        );
     }
 
     CGFloat height = azraHeight;
@@ -505,29 +617,33 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     void (^updates)(void) = ^{
         azraCapsule.frame = frame;
+
         azraCapsule.layer.cornerRadius =
             MIN(azraRadius, height / 2.0);
 
         CGFloat centerY = height / 2.0;
 
         azraMusicIcon.frame =
-            CGRectMake(12, centerY - 9, 18, 18);
+            CGRectMake(12, centerY - 10, 20, 20);
 
         azraTitle.frame =
-            CGRectMake(36, 0, width - 90, height);
-
-        azraBatteryView.frame =
-            CGRectMake(width - 43, centerY - 5, 28, 12);
-
-        azraBatteryPercent.frame =
-            CGRectMake(width - 48, 0, 40, height);
+            CGRectMake(40, 0, width - 100, height);
 
         azraChargingLabel.frame =
-            CGRectMake(36, 0, width - 90, height);
+            CGRectMake(14, 0, width - 90, height);
 
-        // Thin, rounded equalizer bars.
+        azraBatteryView.frame =
+            CGRectMake(width - 49, centerY - 5, 28, 12);
+
+        azraBatteryTip.frame =
+            CGRectMake(28, 3, 3, 6);
+
+        azraBatteryPercent.frame =
+            CGRectMake(width - 45, 0, 38, height);
+
         CGFloat barWidth = 2.5;
         CGFloat barGap = 4.0;
+
         CGFloat totalBarsWidth =
             (barWidth * azraBars.count) +
             (barGap * (azraBars.count - 1));
@@ -565,32 +681,44 @@ static void AZRAUpdateLayout(BOOL animated) {
 // =====================================
 
 static void AZRARefreshUI(void) {
-    if (!azraCapsule) return;
+    if (!azraCapsule) {
+        return;
+    }
 
     azraCapsule.hidden = NO;
     azraCapsule.backgroundColor = UIColor.blackColor;
 
-    BOOL musicMode =
-        azraIsPlaying && azraTrackTitle.length > 0;
+    // Charging has priority over music for 3 seconds.
+    BOOL chargingMode = AZRAUpdateBattery();
 
-    BOOL batteryMode =
-        !musicMode && azraIsCharging;
+    BOOL musicMode =
+        !chargingMode &&
+        azraIsPlaying &&
+        azraTrackTitle.length > 0;
 
     azraMusicIcon.hidden = !musicMode;
     azraTitle.hidden = !musicMode;
 
-    if (musicMode) {
-        UIImage *icon =
-            AZRAGetApplicationIcon(azraNowPlayingBundleID);
+    if (chargingMode) {
+        AZRAStopEqualizer();
 
-        if (icon) {
-            azraMusicIcon.image = icon;
-            azraMusicIcon.tintColor = UIColor.clearColor;
-        } else if (!azraMusicIcon.image) {
-            azraMusicIcon.image =
-                [UIImage systemImageNamed:@"music.note"];
-            azraMusicIcon.tintColor = UIColor.whiteColor;
-        }
+        azraChargingLabel.hidden = NO;
+        azraBatteryView.hidden = NO;
+        azraBatteryPercent.hidden = NO;
+
+        azraMusicIcon.hidden = YES;
+        azraTitle.hidden = YES;
+    }
+    else if (musicMode) {
+        azraChargingLabel.hidden = YES;
+        azraBatteryView.hidden = YES;
+        azraBatteryPercent.hidden = YES;
+
+        azraMusicIcon.hidden = NO;
+        azraTitle.hidden = NO;
+
+        azraMusicIcon.image = AZRAGetMusicIcon();
+        azraMusicIcon.tintColor = UIColor.clearColor;
 
         azraTitle.text = azraExpanded && azraArtist.length
             ? [NSString stringWithFormat:@"%@ — %@",
@@ -598,16 +726,16 @@ static void AZRARefreshUI(void) {
             : azraTrackTitle;
 
         AZRAStartEqualizer();
-    } else {
-        AZRAStopEqualizer();
-        azraTitle.text = nil;
     }
+    else {
+        azraChargingLabel.hidden = YES;
+        azraBatteryView.hidden = YES;
+        azraBatteryPercent.hidden = YES;
 
-    // Battery visibility is controlled by its own 3-second timer.
-    AZRAUpdateBattery();
+        azraMusicIcon.hidden = YES;
+        azraTitle.hidden = YES;
 
-    if (batteryMode) {
-        // Do not force visibility here; AZRAUpdateBattery decides.
+        AZRAStopEqualizer();
     }
 
     AZRAUpdateLayout(YES);
@@ -627,59 +755,105 @@ static void AZRARefreshUI(void) {
 
     self.view.backgroundColor = UIColor.clearColor;
 
+    // Capsule
     azraCapsule = [[UIView alloc] initWithFrame:CGRectZero];
     azraCapsule.backgroundColor = UIColor.blackColor;
     azraCapsule.clipsToBounds = YES;
+
     [self.view addSubview:azraCapsule];
 
-    azraMusicIcon = [[UIImageView alloc] initWithFrame:CGRectZero];
-    azraMusicIcon.contentMode = UIViewContentModeScaleAspectFit;
-    azraMusicIcon.layer.cornerRadius = 4;
+    // Music icon
+    azraMusicIcon =
+        [[UIImageView alloc] initWithFrame:CGRectZero];
+
+    azraMusicIcon.contentMode =
+        UIViewContentModeScaleAspectFit;
+
     azraMusicIcon.clipsToBounds = YES;
+
     [azraCapsule addSubview:azraMusicIcon];
 
+    // Track title
     azraTitle = [[UILabel alloc] initWithFrame:CGRectZero];
+
     azraTitle.textColor = UIColor.whiteColor;
+
     azraTitle.font =
-        [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
-    azraTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+        [UIFont systemFontOfSize:11
+                          weight:UIFontWeightSemibold];
+
+    azraTitle.lineBreakMode =
+        NSLineBreakByTruncatingTail;
+
     [azraCapsule addSubview:azraTitle];
 
-    azraChargingLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    // Charging label
+    azraChargingLabel =
+        [[UILabel alloc] initWithFrame:CGRectZero];
+
     azraChargingLabel.textColor = UIColor.systemGreenColor;
-    azraChargingLabel.font = [UIFont boldSystemFontOfSize:10];
+    azraChargingLabel.font =
+        [UIFont boldSystemFontOfSize:10];
+
+    azraChargingLabel.text = @"CHARGING";
+
     [azraCapsule addSubview:azraChargingLabel];
 
-    azraBatteryPercent = [[UILabel alloc] initWithFrame:CGRectZero];
+    // Battery percentage
+    azraBatteryPercent =
+        [[UILabel alloc] initWithFrame:CGRectZero];
+
     azraBatteryPercent.textColor = UIColor.whiteColor;
-    azraBatteryPercent.font = [UIFont boldSystemFontOfSize:10];
-    azraBatteryPercent.textAlignment = NSTextAlignmentRight;
+    azraBatteryPercent.font =
+        [UIFont boldSystemFontOfSize:10];
+
+    azraBatteryPercent.textAlignment =
+        NSTextAlignmentRight;
+
     [azraCapsule addSubview:azraBatteryPercent];
 
-    azraBatteryView = [[UIView alloc] initWithFrame:CGRectZero];
+    // Battery outline
+    azraBatteryView =
+        [[UIView alloc] initWithFrame:CGRectZero];
+
     azraBatteryView.layer.borderColor =
         UIColor.systemGreenColor.CGColor;
+
     azraBatteryView.layer.borderWidth = 1.5;
     azraBatteryView.layer.cornerRadius = 3;
+
     [azraCapsule addSubview:azraBatteryView];
 
-    UIView *batteryTip =
+    // Battery tip
+    azraBatteryTip =
         [[UIView alloc] initWithFrame:CGRectMake(28, 3, 3, 6)];
-    batteryTip.backgroundColor = UIColor.systemGreenColor;
-    [azraBatteryView addSubview:batteryTip];
 
+    azraBatteryTip.backgroundColor =
+        UIColor.systemGreenColor;
+
+    [azraBatteryView addSubview:azraBatteryTip];
+
+    // Battery fill
     azraBatteryFill =
         [[UIView alloc] initWithFrame:CGRectMake(2, 2, 0, 8)];
-    azraBatteryFill.backgroundColor = UIColor.systemGreenColor;
+
+    azraBatteryFill.backgroundColor =
+        UIColor.systemGreenColor;
+
+    azraBatteryFill.layer.cornerRadius = 1;
+
     [azraBatteryView addSubview:azraBatteryFill];
 
+    // Equalizer bars
     azraBars = [NSMutableArray array];
 
     for (NSInteger i = 0; i < 4; i++) {
-        UIView *bar = [[UIView alloc] initWithFrame:CGRectZero];
+        UIView *bar =
+            [[UIView alloc] initWithFrame:CGRectZero];
 
         bar.backgroundColor = UIColor.systemGreenColor;
         bar.hidden = YES;
+
         bar.layer.cornerRadius = 1.25;
         bar.layer.masksToBounds = YES;
 
@@ -687,6 +861,7 @@ static void AZRARefreshUI(void) {
         [azraBars addObject:bar];
     }
 
+    // Tap to expand / collapse
     UITapGestureRecognizer *tap =
         [[UITapGestureRecognizer alloc]
             initWithTarget:self
@@ -694,17 +869,19 @@ static void AZRARefreshUI(void) {
 
     [azraCapsule addGestureRecognizer:tap];
 
-    [NSNotificationCenter.defaultCenter
-        addObserver:self
-        selector:@selector(batteryChanged:)
-        name:UIDeviceBatteryLevelDidChangeNotification
-        object:nil];
+    // Battery notifications
+    NSNotificationCenter *center =
+        NSNotificationCenter.defaultCenter;
 
-    [NSNotificationCenter.defaultCenter
-        addObserver:self
-        selector:@selector(batteryChanged:)
-        name:UIDeviceBatteryStateDidChangeNotification
-        object:nil];
+    [center addObserver:self
+               selector:@selector(batteryChanged:)
+                   name:UIDeviceBatteryLevelDidChangeNotification
+                 object:nil];
+
+    [center addObserver:self
+               selector:@selector(batteryChanged:)
+                   name:UIDeviceBatteryStateDidChangeNotification
+                 object:nil];
 
     AZRAUpdateLayout(NO);
     AZRARefreshUI();
@@ -716,6 +893,7 @@ static void AZRARefreshUI(void) {
 
 - (void)toggleIsland {
     azraExpanded = !azraExpanded;
+
     AZRAUpdateLayout(YES);
     AZRARefreshUI();
 }
@@ -775,7 +953,10 @@ static void AZRAPreferencesChanged(
         azraWindow.hidden = NO;
 
         AZRAInitializeMediaRemote();
+
         AZRARefreshUI();
+
+        AZRAScheduleMediaRefresh();
 
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
@@ -784,14 +965,6 @@ static void AZRAPreferencesChanged(
             CFSTR("com.azra.island/preferences.changed"),
             NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately
-        );
-
-        dispatch_after(
-            dispatch_time(DISPATCH_TIME_NOW,
-                          (int64_t)(2 * NSEC_PER_SEC)),
-            dispatch_get_main_queue(), ^{
-                AZRAUpdateMedia();
-            }
         );
     });
 }
