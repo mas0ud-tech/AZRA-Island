@@ -9,6 +9,8 @@
 #import <math.h>
 #import <notify.h>
 
+#import "AZRAHotspotCollector.h"
+
 #pragma mark - UI
 
 static UIWindow *azraWindow;
@@ -20,6 +22,7 @@ static UILabel *azraBatteryPercent;
 static UIView *azraBatteryRing;
 static CAShapeLayer *azraBatteryTrack;
 static CAShapeLayer *azraBatteryProgress;
+static UILabel *azraHotspotLabel;
 static NSMutableArray<UIView *> *azraBars;
 
 #pragma mark - State
@@ -34,6 +37,14 @@ static BOOL azraChargingNoticeActive = NO;
 static BOOL azraShowOnLockScreen = YES;
 static BOOL azraIsLocked = NO;
 static BOOL azraLaunchInProgress = NO;
+
+/* Hotspot state */
+static BOOL azraHotspotConnected = NO;
+static BOOL azraHotspotPreludeActive = NO;
+static BOOL azraHotspotPreludeConsumed = NO;
+static NSUInteger azraHotspotTimerGeneration = 0;
+static NSTimeInterval azraHotspotLastSeenTime = 0;
+static NSUInteger azraHotspotClientCount = 0;
 
 static int azraLockNotifyToken = NOTIFY_TOKEN_INVALID;
 
@@ -60,6 +71,8 @@ static void AZRAUpdateMedia(void);
 static void AZRAUpdateLayout(BOOL animated);
 static void AZRALoadPreferences(void);
 static void AZRAUpdateLockVisibility(void);
+static void AZRAUpdateHotspot(void);
+static void AZRAScheduleHotspotRefresh(void);
 
 #pragma mark - MediaRemote
 
@@ -351,7 +364,6 @@ static void AZRAUpdateApplicationIcon(int pid) {
 #pragma mark - Fast player launch
 
 static void AZRAPreparePlayerLauncher(void) {
-    // Prepare LaunchServices first.
     Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
 
     if (workspaceClass) {
@@ -376,7 +388,6 @@ static void AZRAPreparePlayerLauncher(void) {
         }
     }
 
-    // Fallback to SpringBoard workspace.
     azraWorkspaceClass = NSClassFromString(@"SBMainWorkspace");
     if (!azraWorkspaceClass) return;
 
@@ -423,6 +434,84 @@ static void AZRAOpenCurrentPlayer(void) {
             azraLaunchInProgress = NO;
         }
     );
+}
+
+#pragma mark - Hotspot
+
+static void AZRAUpdateHotspot(void) {
+    NSArray<NSDictionary *> *clients = AZRACopyHotspotClients();
+
+    azraHotspotClientCount = clients.count;
+
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+
+    if (azraHotspotClientCount > 0) {
+        azraHotspotLastSeenTime = now;
+        azraHotspotConnected = YES;
+    } else {
+        /*
+         * Conservative grace period.
+         * ARP entries can remain stale, so this is not proof of
+         * a live connection or an exact disconnect timestamp.
+         */
+        azraHotspotConnected =
+            azraHotspotLastSeenTime > 0 &&
+            (now - azraHotspotLastSeenTime) <= 240.0;
+    }
+
+    if (azraHotspotLabel) {
+        if (azraHotspotClientCount > 1) {
+            azraHotspotLabel.text =
+                [NSString stringWithFormat:@"HOTSPOT  %lu",
+                 (unsigned long)azraHotspotClientCount];
+        } else {
+            azraHotspotLabel.text = @"HOTSPOT";
+        }
+    }
+}
+
+static void AZRAScheduleHotspotRefresh(void) {
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            if (!azraWindow) return;
+
+            AZRAUpdateHotspot();
+            AZRARefreshUI();
+            AZRAScheduleHotspotRefresh();
+        }
+    );
+}
+
+static void AZRAStartHotspotPrelude(void) {
+    if (azraHotspotPreludeConsumed ||
+        azraHotspotPreludeActive ||
+        !azraHotspotConnected) {
+        return;
+    }
+
+    azraHotspotPreludeActive = YES;
+
+    NSUInteger generation = ++azraHotspotTimerGeneration;
+
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            if (generation != azraHotspotTimerGeneration) return;
+            if (!azraHotspotPreludeActive) return;
+
+            azraHotspotPreludeActive = NO;
+            azraHotspotPreludeConsumed = YES;
+
+            AZRARefreshUI();
+        }
+    );
+}
+
+static void AZRAResetHotspotPrelude(void) {
+    azraHotspotTimerGeneration++;
+    azraHotspotPreludeActive = NO;
+    azraHotspotPreludeConsumed = NO;
 }
 
 #pragma mark - Battery
@@ -680,7 +769,30 @@ static void AZRAUpdateMedia(void) {
             }
 
             dispatch_async(dispatch_get_main_queue(), ^{
-                azraIsPlaying = playing;
+                BOOL wasPlaying = azraIsPlaying;
+                BOOL isPlayingNow = (BOOL)playing;
+
+                /*
+                 * Start of a new playback period:
+                 * show hotspot for three seconds if a client is present.
+                 */
+                if (!wasPlaying && isPlayingNow) {
+                    if (azraHotspotConnected) {
+                        AZRAStartHotspotPrelude();
+                    } else {
+                        AZRAResetHotspotPrelude();
+                    }
+                }
+
+                /*
+                 * Music stopped:
+                 * if hotspot remains connected, show it again.
+                 */
+                if (wasPlaying && !isPlayingNow) {
+                    AZRAResetHotspotPrelude();
+                }
+
+                azraIsPlaying = isPlayingNow;
                 azraTrackTitle = [title copy];
                 azraArtist = [artist copy];
 
@@ -796,6 +908,11 @@ static void AZRAUpdateLayout(BOOL animated) {
         azraBatteryPercent.frame =
             CGRectMake(width - 43, 0, 36, height);
 
+        if (azraHotspotLabel) {
+            azraHotspotLabel.frame =
+                CGRectMake(12, 0, width - 24, height);
+        }
+
         AZRAUpdateBatteryRingGeometry();
 
         CGFloat barWidth = 2.5;
@@ -838,7 +955,8 @@ static void AZRAUpdateLayout(BOOL animated) {
 
 static void AZRASetContentVisibility(
     BOOL showMusic,
-    BOOL showBattery
+    BOOL showBattery,
+    BOOL showHotspot
 ) {
     if (!azraCapsule) return;
 
@@ -854,6 +972,10 @@ static void AZRASetContentVisibility(
     if (azraChargingLabel) [batteryViews addObject:azraChargingLabel];
     if (azraBatteryRing) [batteryViews addObject:azraBatteryRing];
     if (azraBatteryPercent) [batteryViews addObject:azraBatteryPercent];
+
+    if (azraHotspotLabel) {
+        azraHotspotLabel.hidden = NO;
+    }
 
     for (UIView *view in musicViews) view.hidden = NO;
     for (UIView *view in batteryViews) view.hidden = NO;
@@ -872,6 +994,8 @@ static void AZRASetContentVisibility(
             view.alpha = showBattery ? 1.0 : 0.0;
         }
 
+        azraHotspotLabel.alpha = showHotspot ? 1.0 : 0.0;
+
     } completion:^(BOOL finished) {
 
         if (generation != azraContentGeneration) return;
@@ -882,6 +1006,10 @@ static void AZRASetContentVisibility(
 
         if (!showBattery) {
             for (UIView *view in batteryViews) view.hidden = YES;
+        }
+
+        if (!showHotspot) {
+            azraHotspotLabel.hidden = YES;
         }
     }];
 }
@@ -898,17 +1026,50 @@ static void AZRARefreshUI(void) {
 
     BOOL chargingMode = AZRAUpdateBattery();
 
-    BOOL musicMode =
-        !chargingMode &&
+    BOOL musicAvailable =
         azraIsPlaying &&
         azraTrackTitle.length > 0;
+
+    BOOL showHotspot = NO;
+    BOOL musicMode = NO;
+
+    /*
+     * Priority:
+     * 1. Hotspot prelude during the first three seconds of playback.
+     * 2. Music after the prelude.
+     * 3. Hotspot when music is not playing.
+     * 4. Charging notice when neither music nor hotspot is shown.
+     */
+
+    if (azraHotspotConnected) {
+        if (azraIsPlaying) {
+            if (azraHotspotPreludeActive) {
+                showHotspot = YES;
+            } else if (azraHotspotPreludeConsumed) {
+                musicMode = musicAvailable;
+            } else {
+                AZRAStartHotspotPrelude();
+                showHotspot = YES;
+            }
+        } else {
+            showHotspot = YES;
+        }
+    } else {
+        musicMode = musicAvailable;
+    }
+
+    BOOL showBattery =
+        !showHotspot &&
+        !musicMode &&
+        chargingMode;
 
     if (musicMode) {
         azraMusicIcon.image = AZRAGetMusicIcon();
         azraMusicIcon.tintColor = UIColor.clearColor;
 
         azraTitle.text = azraExpanded && azraArtist.length
-            ? [NSString stringWithFormat:@"%@ — %@", azraTrackTitle, azraArtist]
+            ? [NSString stringWithFormat:@"%@ — %@",
+               azraTrackTitle, azraArtist]
             : azraTrackTitle;
 
         AZRAStartEqualizer();
@@ -916,7 +1077,12 @@ static void AZRARefreshUI(void) {
         AZRAStopEqualizer();
     }
 
-    AZRASetContentVisibility(musicMode, chargingMode);
+    AZRASetContentVisibility(
+        musicMode,
+        showBattery,
+        showHotspot
+    );
+
     AZRAUpdateLayout(YES);
 }
 
@@ -957,6 +1123,15 @@ static void AZRARefreshUI(void) {
     azraBatteryRing.alpha = 0;
     azraBatteryPercent.alpha = 0;
 
+    azraHotspotLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    azraHotspotLabel.textColor = UIColor.whiteColor;
+    azraHotspotLabel.font = [UIFont boldSystemFontOfSize:10];
+    azraHotspotLabel.text = @"HOTSPOT";
+    azraHotspotLabel.textAlignment = NSTextAlignmentCenter;
+    azraHotspotLabel.alpha = 0;
+    azraHotspotLabel.hidden = YES;
+    [azraCapsule addSubview:azraHotspotLabel];
+
     azraBars = [NSMutableArray array];
 
     for (NSInteger i = 0; i < 4; i++) {
@@ -980,7 +1155,6 @@ static void AZRARefreshUI(void) {
             initWithTarget:self
             action:@selector(handleLongPress:)];
 
-    // Faster long-press response.
     longPress.minimumPressDuration = 0.25;
     longPress.cancelsTouchesInView = YES;
     longPress.allowableMovement = 18;
@@ -1087,14 +1261,16 @@ static void AZRAPreferencesChanged(
 
         AZRAUpdateLockVisibility();
 
-        // Explicitly show the overlay window.
         azraWindow.hidden = azraIsLocked && !azraShowOnLockScreen;
 
         AZRAInitializeMediaRemote();
+
+        AZRAUpdateHotspot();
         AZRARefreshUI();
 
         AZRAScheduleMediaRefresh();
         AZRAScheduleLockStateRefresh();
+        AZRAScheduleHotspotRefresh();
 
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
