@@ -6,8 +6,6 @@ THEOS_PACKAGE_SCHEME = rootless
 
 include $(THEOS)/makefiles/common.mk
 
-# AZRA ISLAND TWEAK
-
 TWEAK_NAME = AZRAIsland
 
 AZRAIsland_FILES = Tweak.xm
@@ -15,8 +13,6 @@ AZRAIsland_CFLAGS = -fobjc-arc
 AZRAIsland_FRAMEWORKS = UIKit MediaPlayer
 
 include $(THEOS_MAKE_PATH)/tweak.mk
-
-# AZRA ISLAND PREFERENCES
 
 BUNDLE_NAME = AZRAIslandPrefs
 
@@ -27,7 +23,6 @@ AZRAIslandPrefs_CFLAGS = -fobjc-arc
 
 AZRAIslandPrefs_INSTALL_PATH = /Library/PreferenceBundles
 
-# Copy both Info.plist and Root.plist
 AZRAIslandPrefs_RESOURCE_DIRS = AZRAIslandPrefs
 
 include $(THEOS_MAKE_PATH)/bundle.mk
