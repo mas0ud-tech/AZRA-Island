@@ -11,9 +11,6 @@
         <key>cell</key>
         <string>PSLinkCell</string>
 
-        <key>detail</key>
-        <string>AZRAIslandPrefsController</string>
-
         <key>isController</key>
         <true/>
 
