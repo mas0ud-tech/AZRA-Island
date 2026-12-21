@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <math.h>
 
 static UIWindow *azraWindow;
 static UIView *azraCapsule;
@@ -11,11 +12,17 @@ static BOOL azraExpanded = NO;
 static BOOL azraIsCharging = NO;
 static NSInteger azraBatteryPercent = -1;
 
-static CGFloat azraWidth = 180;
-static CGFloat azraHeight = 38;
-static CGFloat azraHorizontal = 0;
-static CGFloat azraVertical = 12;
-static CGFloat azraRadius = 19;
+static CGFloat azraWidth = 180.0;
+static CGFloat azraHeight = 38.0;
+static CGFloat azraHorizontal = 0.0;
+static CGFloat azraVertical = 12.0;
+static CGFloat azraRadius = 19.0;
+
+static NSString * const kAZRASuite =
+    @"com.azra.island";
+
+static CFStringRef const kAZRAPreferencesChanged =
+    CFSTR("com.azra.island/preferences.changed");
 
 // =====================================
 // Window - Touch Passthrough
@@ -28,14 +35,20 @@ static CGFloat azraRadius = 19;
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
 
-    if (!azraCapsule || azraCapsule.hidden) {
+    if (self.hidden ||
+        self.alpha <= 0.01 ||
+        !self.userInteractionEnabled ||
+        !azraCapsule ||
+        azraCapsule.hidden ||
+        azraCapsule.alpha <= 0.01) {
         return nil;
     }
 
     CGPoint capsulePoint =
         [azraCapsule convertPoint:point fromView:self];
 
-    if (![azraCapsule pointInside:capsulePoint withEvent:event]) {
+    if (![azraCapsule pointInside:capsulePoint
+                        withEvent:event]) {
         return nil;
     }
 
@@ -48,25 +61,63 @@ static CGFloat azraRadius = 19;
 // Preferences
 // =====================================
 
+static CGFloat AZRAReadNumber(
+    NSUserDefaults *defaults,
+    NSString *key,
+    CGFloat fallback
+) {
+
+    id value = [defaults objectForKey:key];
+
+    if (![value respondsToSelector:@selector(doubleValue)]) {
+        return fallback;
+    }
+
+    CGFloat result = [value doubleValue];
+
+    return isfinite(result) ? result : fallback;
+}
+
 static void AZRALoadPreferences(void) {
 
     NSUserDefaults *defaults =
-        [[NSUserDefaults alloc] initWithSuiteName:@"com.azra.island"];
+        [[NSUserDefaults alloc] initWithSuiteName:kAZRASuite];
 
-    azraWidth = [defaults objectForKey:@"width"]
-        ? [defaults doubleForKey:@"width"] : 180;
+    if (!defaults) return;
 
-    azraHeight = [defaults objectForKey:@"height"]
-        ? [defaults doubleForKey:@"height"] : 38;
+    azraWidth = AZRAReadNumber(defaults, @"width", 180.0);
+    azraHeight = AZRAReadNumber(defaults, @"height", 38.0);
 
-    azraHorizontal = [defaults objectForKey:@"horizontal"]
-        ? [defaults doubleForKey:@"horizontal"] : 0;
+    azraHorizontal =
+        AZRAReadNumber(defaults, @"horizontal", 0.0);
 
-    azraVertical = [defaults objectForKey:@"vertical"]
-        ? [defaults doubleForKey:@"vertical"] : 12;
+    azraVertical =
+        AZRAReadNumber(defaults, @"vertical", 12.0);
 
-    azraRadius = [defaults objectForKey:@"radius"]
-        ? [defaults doubleForKey:@"radius"] : azraHeight / 2.0;
+    azraRadius =
+        AZRAReadNumber(defaults, @"radius", azraHeight / 2.0);
+
+    CGRect bounds = UIScreen.mainScreen.bounds;
+
+    azraWidth = MAX(110.0,
+                    MIN(280.0, azraWidth));
+
+    azraHeight = MAX(28.0,
+                     MIN(65.0, azraHeight));
+
+    azraHorizontal = MAX(-100.0,
+                         MIN(100.0, azraHorizontal));
+
+    azraVertical = MAX(0.0,
+                       MIN(100.0, azraVertical));
+
+    azraRadius = MAX(0.0,
+                     MIN(azraHeight / 2.0, azraRadius));
+
+    if (bounds.size.width > 0) {
+        azraWidth = MIN(azraWidth,
+                        MAX(1.0, bounds.size.width - 20.0));
+    }
 }
 
 // =====================================
@@ -77,12 +128,13 @@ static void AZRAUpdateBattery(void) {
 
     UIDevice *device = UIDevice.currentDevice;
 
-    NSInteger level = (NSInteger)round(device.batteryLevel * 100);
+    CGFloat level = device.batteryLevel;
 
-    if (device.batteryLevel < 0) {
+    if (level < 0.0) {
         azraBatteryPercent = -1;
     } else {
-        azraBatteryPercent = level;
+        azraBatteryPercent =
+            (NSInteger)round(level * 100.0);
     }
 
     UIDeviceBatteryState state = device.batteryState;
@@ -95,30 +147,34 @@ static void AZRAUpdateBattery(void) {
 
     NSString *batteryText =
         azraBatteryPercent >= 0
-        ? [NSString stringWithFormat:@"%ld%%", (long)azraBatteryPercent]
+        ? [NSString stringWithFormat:@"%ld%%",
+           (long)azraBatteryPercent]
         : @"Battery";
-
-    NSString *chargingText = azraIsCharging ? @"⚡ " : @"";
 
     if (azraExpanded) {
 
         if (state == UIDeviceBatteryStateFull) {
             azraLabel.text =
-                [NSString stringWithFormat:@"FULL  •  %@", batteryText];
+                [NSString stringWithFormat:@"FULL  •  %@",
+                 batteryText];
         }
         else if (azraIsCharging) {
             azraLabel.text =
-                [NSString stringWithFormat:@"⚡ CHARGING  •  %@", batteryText];
+                [NSString stringWithFormat:@"⚡ CHARGING  •  %@",
+                 batteryText];
         }
         else {
             azraLabel.text =
-                [NSString stringWithFormat:@"BATTERY  •  %@", batteryText];
+                [NSString stringWithFormat:@"BATTERY  •  %@",
+                 batteryText];
         }
 
     } else {
 
         azraLabel.text =
-            [NSString stringWithFormat:@"%@%@", chargingText, batteryText];
+            azraIsCharging
+            ? [NSString stringWithFormat:@"⚡ %@", batteryText]
+            : batteryText;
     }
 }
 
@@ -128,27 +184,40 @@ static void AZRAUpdateBattery(void) {
 
 static void AZRAUpdateLayout(BOOL animated) {
 
-    if (!azraWindow || !azraCapsule) return;
+    if (!azraWindow || !azraCapsule || !azraLabel) {
+        return;
+    }
 
     CGRect screen = azraWindow.bounds;
+
+    CGFloat availableWidth =
+        MAX(1.0, screen.size.width - 20.0);
 
     CGFloat width = azraWidth;
 
     if (azraExpanded) {
-        width = MIN(azraWidth + 100, screen.size.width - 20);
+        width = MIN(azraWidth + 100.0,
+                    availableWidth);
     }
+
+    width = MIN(width, availableWidth);
 
     CGFloat height = azraHeight;
 
-    CGFloat x = (screen.size.width - width) / 2.0
-                + azraHorizontal;
+    CGFloat x =
+        (screen.size.width - width) / 2.0
+        + azraHorizontal;
 
     CGFloat y = azraVertical;
 
-    x = MAX(10, MIN(x, screen.size.width - width - 10));
-    y = MAX(0, MIN(y, screen.size.height - height));
+    x = MAX(10.0,
+            MIN(x, screen.size.width - width - 10.0));
 
-    CGRect frame = CGRectMake(x, y, width, height);
+    y = MAX(0.0,
+            MIN(y, screen.size.height - height));
+
+    CGRect frame =
+        CGRectMake(x, y, width, height);
 
     void (^updates)(void) = ^{
 
@@ -160,15 +229,15 @@ static void AZRAUpdateLayout(BOOL animated) {
         azraLabel.frame = azraCapsule.bounds;
 
         azraLabel.font =
-            [UIFont boldSystemFontOfSize:12];
-
+            [UIFont boldSystemFontOfSize:12.0];
     };
 
     if (animated) {
 
-        [UIView animateWithDuration:0.3
+        [UIView animateWithDuration:0.25
                               delay:0
-                            options:UIViewAnimationOptionCurveEaseInOut
+                            options:UIViewAnimationOptionBeginFromCurrentState |
+                                    UIViewAnimationOptionCurveEaseInOut
                          animations:updates
                          completion:nil];
 
@@ -194,6 +263,7 @@ static void AZRAUpdateLayout(BOOL animated) {
     [super viewDidLoad];
 
     self.view.backgroundColor = UIColor.clearColor;
+    self.view.opaque = NO;
 
     azraCapsule =
         [[UIView alloc] initWithFrame:CGRectZero];
@@ -207,7 +277,9 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     azraLabel.textColor = UIColor.whiteColor;
     azraLabel.textAlignment = NSTextAlignmentCenter;
-    azraLabel.font = [UIFont boldSystemFontOfSize:12];
+    azraLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    azraLabel.adjustsFontSizeToFitWidth = YES;
+    azraLabel.minimumScaleFactor = 0.75;
 
     [azraCapsule addSubview:azraLabel];
     [self.view addSubview:azraCapsule];
@@ -217,26 +289,49 @@ static void AZRAUpdateLayout(BOOL animated) {
             initWithTarget:self
             action:@selector(toggleIsland)];
 
+    tap.numberOfTapsRequired = 1;
+
     [azraCapsule addGestureRecognizer:tap];
 
     AZRAUpdateLayout(NO);
 
-    [NSNotificationCenter.defaultCenter
-        addObserver:self
-        selector:@selector(batteryChanged:)
-        name:UIDeviceBatteryLevelDidChangeNotification
-        object:nil];
+    NSNotificationCenter *center =
+        NSNotificationCenter.defaultCenter;
 
-    [NSNotificationCenter.defaultCenter
-        addObserver:self
-        selector:@selector(batteryChanged:)
-        name:UIDeviceBatteryStateDidChangeNotification
-        object:nil];
+    [center addObserver:self
+               selector:@selector(batteryChanged:)
+                   name:UIDeviceBatteryLevelDidChangeNotification
+                 object:nil];
+
+    [center addObserver:self
+               selector:@selector(batteryChanged:)
+                   name:UIDeviceBatteryStateDidChangeNotification
+                 object:nil];
+
+    [center addObserver:self
+               selector:@selector(screenChanged:)
+                   name:UIDeviceOrientationDidChangeNotification
+                 object:nil];
+
+    [center addObserver:self
+               selector:@selector(screenChanged:)
+                   name:UIApplicationDidBecomeActiveNotification
+                 object:nil];
 }
 
 - (void)batteryChanged:(NSNotification *)notification {
 
     AZRAUpdateBattery();
+}
+
+- (void)screenChanged:(NSNotification *)notification {
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+
+        AZRALoadPreferences();
+        AZRAUpdateLayout(NO);
+
+    });
 }
 
 - (void)toggleIsland {
@@ -292,28 +387,34 @@ static void AZRAPreferencesChanged(
                       (int64_t)(2 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
 
-        AZRALoadPreferences();
+        if (azraWindow) return;
 
+        AZRALoadPreferences();
         AZRAUpdateBattery();
 
         CGRect screen = UIScreen.mainScreen.bounds;
 
-        azraWindow =
+        AZRAIslandWindow *window =
             [[AZRAIslandWindow alloc] initWithFrame:screen];
 
-        azraWindow.windowLevel = UIWindowLevelStatusBar + 1;
-        azraWindow.backgroundColor = UIColor.clearColor;
+        window.opaque = NO;
+        window.backgroundColor = UIColor.clearColor;
+        window.userInteractionEnabled = YES;
 
-        azraWindow.rootViewController =
+        window.windowLevel = UIWindowLevelStatusBar + 1;
+
+        window.rootViewController =
             [AZRAIslandController new];
 
-        azraWindow.hidden = NO;
+        azraWindow = window;
+
+        [window setHidden:NO];
 
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             NULL,
             AZRAPreferencesChanged,
-            CFSTR("com.azra.island/preferences.changed"),
+            kAZRAPreferencesChanged,
             NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately
         );
