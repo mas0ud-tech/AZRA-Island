@@ -1,4 +1,4 @@
-```yaml
+
 name: Build AZRA Island
 
 on:
@@ -19,7 +19,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare Theos and install patched SDKs
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y git curl unzip make perl
+
+      - name: Prepare Theos
         shell: bash
         run: |
           set -e
@@ -27,38 +34,34 @@ jobs:
           export THEOS="$HOME/theos"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
 
-          # Clone Theos before installing SDKs
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
 
-          # Download patched SDKs directly, without GitHub API
           mkdir -p "$THEOS/sdks"
           TMP_DIR="$(mktemp -d)"
 
           curl -fL \
-            https://codeload.github.com/theos/sdks/zip/refs/heads/master \
-            -o "$TMP_DIR/theos-sdks.zip"
+            "https://codeload.github.com/theos/sdks/zip/refs/heads/master" \
+            -o "$TMP_DIR/sdks.zip"
 
-          unzip -q "$TMP_DIR/theos-sdks.zip" -d "$TMP_DIR"
+          unzip -q "$TMP_DIR/sdks.zip" -d "$TMP_DIR"
 
-          find "$TMP_DIR" -maxdepth 2 -type d -name "*.sdk" \
-            -exec cp -a {} "$THEOS/sdks/" \;
+          find "$TMP_DIR" -type d -name "*.sdk" -exec cp -a {} "$THEOS/sdks/" \;
 
           rm -rf "$TMP_DIR"
 
           if ! find "$THEOS/sdks" -maxdepth 1 -type d -name "*.sdk" | grep -q .; then
-            echo "ERROR: No patched iOS SDK was installed."
+            echo "ERROR: SDK installation failed."
             exit 1
           fi
 
           echo "Installed SDKs:"
-          ls -1 "$THEOS/sdks"
+          ls -la "$THEOS/sdks"
 
       - name: Install Theos toolchain
         shell: bash
         run: |
           set -e
           export THEOS="$HOME/theos"
-
           bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
 
       - name: Build AZRA Island
@@ -72,7 +75,6 @@ jobs:
         shell: bash
         run: |
           set -e
-
           DEB=$(find packages -maxdepth 1 -name "*.deb" -print -quit)
 
           if [ -z "$DEB" ]; then
@@ -89,4 +91,3 @@ jobs:
           name: AZRA-Island-Rootless
           path: packages/*.deb
           if-no-files-found: error
-```
