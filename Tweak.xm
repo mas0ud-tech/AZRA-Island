@@ -109,9 +109,7 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGContextSetLineCap(context, kCGLineCapRound);
 
-    // Hour hand
     CGContextSetLineWidth(context, 2.0);
-
     CGContextMoveToPoint(context, center.x, center.y);
 
     CGContextAddLineToPoint(
@@ -122,9 +120,7 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGContextStrokePath(context);
 
-    // Minute hand
     CGContextSetLineWidth(context, 1.4);
-
     CGContextMoveToPoint(context, center.x, center.y);
 
     CGContextAddLineToPoint(
@@ -135,14 +131,12 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGContextStrokePath(context);
 
-    // Second hand
     CGContextSetStrokeColorWithColor(
         context,
         [UIColor colorWithWhite:1.0 alpha:0.6].CGColor
     );
 
     CGContextSetLineWidth(context, 0.8);
-
     CGContextMoveToPoint(context, center.x, center.y);
 
     CGContextAddLineToPoint(
@@ -153,7 +147,6 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGContextStrokePath(context);
 
-    // Center dot
     CGContextSetFillColorWithColor(
         context,
         UIColor.whiteColor.CGColor
@@ -218,7 +211,6 @@ static void AZRAUpdateLayout(BOOL animated);
     CGContextSetLineWidth(context, 1.7);
     CGContextSetLineCap(context, kCGLineCapRound);
 
-    // Face outline
     CGContextStrokeEllipseInRect(
         context,
         CGRectMake(
@@ -229,8 +221,7 @@ static void AZRAUpdateLayout(BOOL animated);
         )
     );
 
-    // Eyes
-    CGFloat eyeY = center.y - radius * 0.20;
+    CGFloat eyeY = center.y - radius * 0.28;
     CGFloat eyeOffset = radius * 0.38;
 
     CGContextSetLineWidth(context, 2.0);
@@ -263,21 +254,20 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGContextStrokePath(context);
 
-    // Smile
     CGContextSetLineWidth(context, 1.8);
 
     CGContextMoveToPoint(
         context,
         center.x - radius * 0.42,
-        center.y + radius * 0.12
+        center.y + radius * 0.30
     );
 
     CGContextAddQuadCurveToPoint(
         context,
         center.x,
-        center.y + radius * 0.70,
+        center.y + radius * 0.78,
         center.x + radius * 0.42,
-        center.y + radius * 0.12
+        center.y + radius * 0.30
     );
 
     CGContextStrokePath(context);
@@ -289,7 +279,6 @@ static void AZRAUpdateLayout(BOOL animated);
 
 // =====================================
 // Player Icon
-// Spotify / Generic Play
 // =====================================
 
 @interface AZRAPlayerIconView : UIView
@@ -343,7 +332,6 @@ static void AZRAUpdateLayout(BOOL animated);
         CGContextSetLineCap(context, kCGLineCapRound);
 
         CGFloat lineWidth = size * 0.075;
-
         CGContextSetLineWidth(context, lineWidth);
 
         CGContextMoveToPoint(
@@ -433,7 +421,7 @@ static void AZRAUpdateLayout(BOOL animated);
 @end
 
 // =====================================
-// Animated Equalizer
+// Modern Delicate Equalizer - 4 Bars
 // =====================================
 
 @interface AZRAEqualizerView : UIView
@@ -453,42 +441,64 @@ static void AZRAUpdateLayout(BOOL animated);
 
         _bars = [NSMutableArray array];
 
-        NSArray *heights = @[
-            @0.42, @0.78, @0.55, @1.0,
-            @0.64, @0.88, @0.46
+        // Subtle, organic movement.
+        NSArray *peaks = @[
+            @0.62,
+            @0.90,
+            @0.70,
+            @0.52
         ];
 
         NSArray *durations = @[
-            @0.62, @0.78, @0.68, @0.85,
-            @0.72, @0.92, @0.65
+            @1.85,
+            @2.10,
+            @1.95,
+            @2.20
         ];
 
-        for (NSInteger i = 0; i < 7; i++) {
+        NSArray *delays = @[
+            @0.00,
+            @0.22,
+            @0.40,
+            @0.12
+        ];
+
+        for (NSInteger i = 0; i < 4; i++) {
 
             CALayer *bar = [CALayer layer];
 
             bar.backgroundColor =
                 [UIColor colorWithWhite:1.0 alpha:0.92].CGColor;
 
-            bar.cornerRadius = 1.0;
+            bar.cornerRadius = 0.8;
             bar.anchorPoint = CGPointMake(0.5, 1.0);
 
-            [self.layer addSublayer:bar];
+            bar.transform =
+                CATransform3DMakeScale(1.0, 0.18, 1.0);
 
+            [self.layer addSublayer:bar];
             [_bars addObject:bar];
 
-            CGFloat peak = [heights[i] doubleValue];
+            CGFloat peak = [peaks[i] doubleValue];
 
             CAKeyframeAnimation *animation =
                 [CAKeyframeAnimation
                     animationWithKeyPath:@"transform.scale.y"];
 
             animation.values = @[
-                @(0.25),
+                @0.18,
+                @(peak * 0.55),
                 @(peak),
-                @(0.38),
-                @(MAX(0.25, peak * 0.72)),
-                @(0.25)
+                @(peak * 0.72),
+                @0.18
+            ];
+
+            animation.keyTimes = @[
+                @0.0,
+                @0.25,
+                @0.50,
+                @0.75,
+                @1.0
             ];
 
             animation.duration =
@@ -497,8 +507,20 @@ static void AZRAUpdateLayout(BOOL animated);
             animation.repeatCount = HUGE_VALF;
             animation.calculationMode = kCAAnimationCubic;
 
+            animation.timingFunctions = @[
+                [CAMediaTimingFunction
+                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
+                [CAMediaTimingFunction
+                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
+                [CAMediaTimingFunction
+                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
+                [CAMediaTimingFunction
+                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut]
+            ];
+
             animation.beginTime =
-                CACurrentMediaTime() + (i * 0.075);
+                CACurrentMediaTime() +
+                [delays[i] doubleValue];
 
             [bar addAnimation:animation
                        forKey:@"azra.equalizer.motion"];
@@ -512,9 +534,11 @@ static void AZRAUpdateLayout(BOOL animated);
 
     [super layoutSubviews];
 
-    CGFloat count = 7.0;
-    CGFloat barWidth = 2.0;
-    CGFloat spacing = 2.0;
+    CGFloat count = 4.0;
+
+    // Thin and delicate bars.
+    CGFloat barWidth = 1.6;
+    CGFloat spacing = 3.4;
 
     CGFloat totalWidth =
         count * barWidth + (count - 1.0) * spacing;
@@ -523,7 +547,7 @@ static void AZRAUpdateLayout(BOOL animated);
         (self.bounds.size.width - totalWidth) / 2.0;
 
     CGFloat barHeight =
-        self.bounds.size.height * 0.88;
+        self.bounds.size.height * 0.82;
 
     for (NSInteger i = 0; i < self.bars.count; i++) {
 
@@ -538,7 +562,7 @@ static void AZRAUpdateLayout(BOOL animated);
 
         bar.position = CGPointMake(
             startX + i * (barWidth + spacing) + barWidth / 2.0,
-            self.bounds.size.height - 1.0
+            self.bounds.size.height - 2.0
         );
     }
 }
@@ -650,9 +674,6 @@ static void AZRALoadPreferences(void) {
 // Media Controller
 // =====================================
 
-// Access SpringBoard media controller dynamically.
-// This avoids a direct private-framework header dependency.
-
 static id AZRAGetMediaController(void) {
 
     Class controllerClass =
@@ -684,7 +705,6 @@ static BOOL AZRAIsMusicPlaying(void) {
     SEL playingSelector =
         NSSelectorFromString(@"isPlaying");
 
-    // Primary detection: SpringBoard media state.
     if (controller &&
         [controller respondsToSelector:playingSelector]) {
 
@@ -694,7 +714,6 @@ static BOOL AZRAIsMusicPlaying(void) {
         );
     }
 
-    // Fallback detection: Now Playing playback rate.
     MPNowPlayingInfoCenter *center =
         [MPNowPlayingInfoCenter defaultCenter];
 
@@ -756,7 +775,7 @@ static BOOL AZRADetectSpotify(void) {
 }
 
 // =====================================
-// Music
+// Music UI and Fade Transitions
 // =====================================
 
 static void AZRAUpdateMusic(void) {
@@ -774,7 +793,6 @@ static void AZRAUpdateMusic(void) {
 
     NSDictionary *info = center.nowPlayingInfo;
 
-    // Use SpringBoard playback detection first.
     BOOL playing = AZRAIsMusicPlaying();
 
     azraIsPlaying = playing;
@@ -809,7 +827,7 @@ static void AZRAUpdateMusic(void) {
 
         } else {
 
-            azraLabel.text = @"Now Playing";
+            azraLabel.text = @"Music";
         }
 
         azraLabel.numberOfLines = 2;
@@ -832,8 +850,7 @@ static void AZRAUpdateMusic(void) {
 
     } else {
 
-        // Empty center during idle.
-        azraLabel.text = @"";
+        azraLabel.text = "";
         azraLabel.numberOfLines = 1;
 
         azraLabel.font =
@@ -853,37 +870,38 @@ static void AZRAUpdateMusic(void) {
         }
     }
 
-    // Initial state or playback mode change.
-    if (!azraMusicModeInitialized ||
-        azraLastMusicMode != playing) {
+    if (!azraMusicModeInitialized) {
 
         azraMusicModeInitialized = YES;
         azraLastMusicMode = playing;
 
-        // Make all views available for transition.
+        azraClockView.hidden = playing;
+        azraIdleFace.hidden = playing;
+
+        azraPlayerIcon.hidden = !playing;
+        azraEqualizer.hidden = !playing;
+
+        azraLabel.alpha = playing ? 1.0 : 0.0;
+
+        azraClockView.alpha = playing ? 0.0 : 1.0;
+        azraIdleFace.alpha = playing ? 0.0 : 1.0;
+
+        azraPlayerIcon.alpha = playing ? 1.0 : 0.0;
+        azraEqualizer.alpha = playing ? 1.0 : 0.0;
+
+        return;
+    }
+
+    if (azraLastMusicMode != playing) {
+
+        azraLastMusicMode = playing;
+
         azraClockView.hidden = NO;
         azraIdleFace.hidden = NO;
         azraPlayerIcon.hidden = NO;
         azraEqualizer.hidden = NO;
 
-        if (playing) {
-
-            azraClockView.alpha = 1.0;
-            azraIdleFace.alpha = 1.0;
-
-            azraPlayerIcon.alpha = 0.0;
-            azraEqualizer.alpha = 0.0;
-
-        } else {
-
-            azraClockView.alpha = 0.0;
-            azraIdleFace.alpha = 0.0;
-
-            azraPlayerIcon.alpha = 1.0;
-            azraEqualizer.alpha = 1.0;
-        }
-
-        [UIView animateWithDuration:0.22
+        [UIView animateWithDuration:0.42
                               delay:0
                             options:
                                 UIViewAnimationOptionBeginFromCurrentState |
@@ -896,9 +914,13 @@ static void AZRAUpdateMusic(void) {
             azraPlayerIcon.alpha = playing ? 1.0 : 0.0;
             azraEqualizer.alpha = playing ? 1.0 : 0.0;
 
+            azraLabel.alpha = playing ? 1.0 : 0.0;
+
         } completion:^(BOOL finished) {
 
             if (!finished) return;
+
+            if (azraLastMusicMode != playing) return;
 
             azraClockView.hidden = playing;
             azraIdleFace.hidden = playing;
@@ -967,7 +989,6 @@ static void AZRAUpdateLayout(BOOL animated) {
 
         CGFloat sideSize = MIN(22.0, height - 8.0);
 
-        // Clock - left.
         azraClockView.frame = CGRectMake(
             8.0,
             (height - sideSize) / 2.0,
@@ -975,7 +996,6 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
-        // Neon face - right.
         azraIdleFace.frame = CGRectMake(
             width - sideSize - 8.0,
             (height - sideSize) / 2.0,
@@ -983,7 +1003,6 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
-        // Music icon - left.
         azraPlayerIcon.frame = CGRectMake(
             8.0,
             (height - sideSize) / 2.0,
@@ -991,7 +1010,6 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
-        // Music title and artist - center.
         CGFloat leftSpace = 34.0;
         CGFloat rightSpace = 36.0;
 
@@ -1002,7 +1020,6 @@ static void AZRAUpdateLayout(BOOL animated) {
             height - 6.0
         );
 
-        // Equalizer - right.
         azraEqualizer.frame = CGRectMake(
             width - 31.0,
             (height - 22.0) / 2.0,
@@ -1045,14 +1062,12 @@ static void AZRAUpdateLayout(BOOL animated) {
     self.view.backgroundColor = UIColor.clearColor;
     self.view.opaque = NO;
 
-    // Capsule.
     azraCapsule = [[UIView alloc] initWithFrame:CGRectZero];
 
     azraCapsule.backgroundColor = UIColor.blackColor;
     azraCapsule.clipsToBounds = YES;
     azraCapsule.userInteractionEnabled = YES;
 
-    // Center label.
     azraLabel = [[UILabel alloc] initWithFrame:CGRectZero];
 
     azraLabel.textColor = UIColor.whiteColor;
@@ -1067,21 +1082,18 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraLabel.numberOfLines = 2;
     azraLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-    // Analog clock.
     azraClockView =
         [[AZRAClockView alloc] initWithFrame:CGRectZero];
 
     azraClockView.backgroundColor = UIColor.clearColor;
     azraClockView.userInteractionEnabled = NO;
 
-    // Neon idle face.
     azraIdleFace =
         [[AZRAIdleFaceView alloc] initWithFrame:CGRectZero];
 
     azraIdleFace.backgroundColor = UIColor.clearColor;
     azraIdleFace.userInteractionEnabled = NO;
 
-    // Gentle idle movement.
     CABasicAnimation *faceAnimation =
         [CABasicAnimation
             animationWithKeyPath:@"transform.translation.y"];
@@ -1096,7 +1108,6 @@ static void AZRAUpdateLayout(BOOL animated) {
         addAnimation:faceAnimation
         forKey:@"azra.face.motion"];
 
-    // Music icon.
     azraPlayerIcon =
         [[AZRAPlayerIconView alloc] initWithFrame:CGRectZero];
 
@@ -1107,7 +1118,6 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraPlayerIcon.hidden = YES;
     azraPlayerIcon.alpha = 0.0;
 
-    // Music equalizer.
     azraEqualizer =
         [[AZRAEqualizerView alloc] initWithFrame:CGRectZero];
 
@@ -1115,7 +1125,6 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraEqualizer.hidden = YES;
     azraEqualizer.alpha = 0.0;
 
-    // Add views.
     [azraCapsule addSubview:azraLabel];
     [azraCapsule addSubview:azraClockView];
     [azraCapsule addSubview:azraIdleFace];
@@ -1124,7 +1133,6 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     [self.view addSubview:azraCapsule];
 
-    // Tap gesture.
     UITapGestureRecognizer *tap =
         [[UITapGestureRecognizer alloc]
             initWithTarget:self
@@ -1149,7 +1157,6 @@ static void AZRAUpdateLayout(BOOL animated) {
                    name:UIApplicationDidBecomeActiveNotification
                  object:nil];
 
-    // Music refresh timer.
     azraMusicTimer =
         [NSTimer timerWithTimeInterval:1.0
                                 target:self
@@ -1157,7 +1164,6 @@ static void AZRAUpdateLayout(BOOL animated) {
                               userInfo:nil
                                repeats:YES];
 
-    // Clock refresh timer.
     azraClockTimer =
         [NSTimer timerWithTimeInterval:1.0
                                 target:self
