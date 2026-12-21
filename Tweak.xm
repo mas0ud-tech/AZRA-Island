@@ -441,7 +441,6 @@ static void AZRAUpdateLayout(BOOL animated);
 
         _bars = [NSMutableArray array];
 
-        // Subtle, organic movement.
         NSArray *peaks = @[
             @0.62,
             @0.90,
@@ -536,7 +535,6 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGFloat count = 4.0;
 
-    // Thin and delicate bars.
     CGFloat barWidth = 1.6;
     CGFloat spacing = 3.4;
 
@@ -850,7 +848,7 @@ static void AZRAUpdateMusic(void) {
 
     } else {
 
-        azraLabel.text = "";
+        azraLabel.text = @"";
         azraLabel.numberOfLines = 1;
 
         azraLabel.font =
