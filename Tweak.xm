@@ -6,12 +6,17 @@
 
 static UIWindow *azraWindow;
 static UIView *azraCapsule;
-
-static UILabel *azraMusicLabel;
+static UILabel *azraLabel;
 static UILabel *azraIdleFace;
+static UIView *azraClockView;
 
 static BOOL azraExpanded = NO;
+static BOOL azraIsCharging = NO;
 static BOOL azraIsPlaying = NO;
+static NSInteger azraBatteryPercent = -1;
+
+static NSTimer *azraMusicTimer;
+static NSTimer *azraClockTimer;
 
 static CGFloat azraWidth = 180.0;
 static CGFloat azraHeight = 38.0;
@@ -23,6 +28,129 @@ static NSString * const kAZRASuite = @"com.azra.island";
 
 static CFStringRef const kAZRAPreferencesChanged =
     CFSTR("com.azra.island/preferences.changed");
+
+static void AZRAUpdateBattery(void);
+static void AZRAUpdateMusic(void);
+static void AZRAUpdateLayout(BOOL animated);
+
+// =====================================
+// Analog Clock
+// =====================================
+
+@interface AZRAClockView : UIView
+@end
+
+@implementation AZRAClockView
+
+- (void)drawRect:(CGRect)rect {
+
+    CGContextRef context = UIGraphicsGetCurrentContext();
+
+    if (!context) return;
+
+    CGFloat size = MIN(rect.size.width, rect.size.height);
+    CGPoint center = CGPointMake(rect.size.width / 2.0,
+                                 rect.size.height / 2.0);
+
+    CGFloat radius = size * 0.43;
+
+    CGContextSetStrokeColorWithColor(
+        context,
+        [UIColor colorWithWhite:1.0 alpha:0.85].CGColor
+    );
+
+    CGContextSetLineWidth(context, 1.2);
+
+    CGContextStrokeEllipseInRect(
+        context,
+        CGRectMake(center.x - radius,
+                   center.y - radius,
+                   radius * 2.0,
+                   radius * 2.0)
+    );
+
+    NSDateComponents *components =
+        [[NSCalendar currentCalendar]
+            components:NSCalendarUnitHour |
+                       NSCalendarUnitMinute |
+                       NSCalendarUnitSecond
+            fromDate:[NSDate date]];
+
+    CGFloat hour =
+        (components.hour % 12) +
+        components.minute / 60.0;
+
+    CGFloat minute =
+        components.minute +
+        components.second / 60.0;
+
+    CGFloat second = components.second;
+
+    CGFloat hourAngle =
+        hour * (CGFloat)M_PI / 6.0 - (CGFloat)M_PI_2;
+
+    CGFloat minuteAngle =
+        minute * (CGFloat)M_PI / 30.0 - (CGFloat)M_PI_2;
+
+    CGFloat secondAngle =
+        second * (CGFloat)M_PI / 30.0 - (CGFloat)M_PI_2;
+
+    CGContextSetLineCap(context, kCGLineCapRound);
+
+    // Hour hand
+    CGContextSetLineWidth(context, 2.0);
+
+    CGContextMoveToPoint(context, center.x, center.y);
+    CGContextAddLineToPoint(
+        context,
+        center.x + cos(hourAngle) * radius * 0.48,
+        center.y + sin(hourAngle) * radius * 0.48
+    );
+    CGContextStrokePath(context);
+
+    // Minute hand
+    CGContextSetLineWidth(context, 1.4);
+
+    CGContextMoveToPoint(context, center.x, center.y);
+    CGContextAddLineToPoint(
+        context,
+        center.x + cos(minuteAngle) * radius * 0.72,
+        center.y + sin(minuteAngle) * radius * 0.72
+    );
+    CGContextStrokePath(context);
+
+    // Second hand
+    CGContextSetStrokeColorWithColor(
+        context,
+        [UIColor colorWithWhite:1.0 alpha:0.55].CGColor
+    );
+
+    CGContextSetLineWidth(context, 0.8);
+
+    CGContextMoveToPoint(context, center.x, center.y);
+    CGContextAddLineToPoint(
+        context,
+        center.x + cos(secondAngle) * radius * 0.82,
+        center.y + sin(secondAngle) * radius * 0.82
+    );
+    CGContextStrokePath(context);
+
+    // Center point
+    CGContextSetFillColorWithColor(
+        context,
+        UIColor.whiteColor.CGColor
+    );
+
+    CGContextFillEllipseInRect(
+        context,
+        CGRectMake(center.x - 1.5,
+                   center.y - 1.5,
+                   3.0,
+                   3.0)
+    );
+}
+
+@end
 
 // =====================================
 // Window - Touch Passthrough
@@ -47,7 +175,8 @@ static CFStringRef const kAZRAPreferencesChanged =
     CGPoint capsulePoint =
         [azraCapsule convertPoint:point fromView:self];
 
-    if (![azraCapsule pointInside:capsulePoint withEvent:event]) {
+    if (![azraCapsule pointInside:capsulePoint
+                        withEvent:event]) {
         return nil;
     }
 
@@ -65,6 +194,7 @@ static CGFloat AZRAReadNumber(
     NSString *key,
     CGFloat fallback
 ) {
+
     id value = [defaults objectForKey:key];
 
     if (![value respondsToSelector:@selector(doubleValue)]) {
@@ -114,48 +244,71 @@ static void AZRALoadPreferences(void) {
 }
 
 // =====================================
-// Idle Animation
+// Battery
 // =====================================
 
-static void AZRAStartIdleAnimation(void) {
+static void AZRAUpdateBattery(void) {
 
-    if (!azraIdleFace || azraIsPlaying) return;
+    UIDevice *device = UIDevice.currentDevice;
 
-    [azraIdleFace.layer removeAllAnimations];
+    CGFloat level = device.batteryLevel;
 
-    azraIdleFace.transform = CGAffineTransformIdentity;
+    if (level < 0.0) {
+        azraBatteryPercent = -1;
+    } else {
+        azraBatteryPercent = (NSInteger)round(level * 100.0);
+    }
 
-    [UIView animateWithDuration:0.85
-                          delay:0
-                        options:
-        UIViewAnimationOptionRepeat |
-        UIViewAnimationOptionAutoreverse |
-        UIViewAnimationOptionAllowUserInteraction |
-        UIViewAnimationOptionCurveEaseInOut
-                     animations:^{
+    UIDeviceBatteryState state = device.batteryState;
 
-        azraIdleFace.transform =
-            CGAffineTransformMakeTranslation(0, -2.0);
+    azraIsCharging =
+        (state == UIDeviceBatteryStateCharging ||
+         state == UIDeviceBatteryStateFull);
 
-    } completion:nil];
-}
+    if (!azraLabel || azraIsPlaying) return;
 
-static void AZRAStopIdleAnimation(void) {
+    NSString *batteryText =
+        azraBatteryPercent >= 0
+        ? [NSString stringWithFormat:@"%ld%%",
+           (long)azraBatteryPercent]
+        : @"Battery";
 
-    if (!azraIdleFace) return;
+    if (azraExpanded) {
 
-    [azraIdleFace.layer removeAllAnimations];
+        if (state == UIDeviceBatteryStateFull) {
+            azraLabel.text =
+                [NSString stringWithFormat:@"FULL  •  %@",
+                 batteryText];
+        }
+        else if (azraIsCharging) {
+            azraLabel.text =
+                [NSString stringWithFormat:@"⚡ CHARGING  •  %@",
+                 batteryText];
+        }
+        else {
+            azraLabel.text =
+                [NSString stringWithFormat:@"BATTERY  •  %@",
+                 batteryText];
+        }
 
-    azraIdleFace.transform = CGAffineTransformIdentity;
+    } else {
+
+        azraLabel.text =
+            azraIsCharging
+            ? [NSString stringWithFormat:@"⚡ %@", batteryText]
+            : batteryText;
+    }
+
+    azraLabel.numberOfLines = 1;
 }
 
 // =====================================
-// Music State
+// Music
 // =====================================
 
 static void AZRAUpdateMusic(void) {
 
-    if (!azraMusicLabel || !azraIdleFace) return;
+    if (!azraLabel) return;
 
     MPNowPlayingInfoCenter *center =
         [MPNowPlayingInfoCenter defaultCenter];
@@ -164,7 +317,8 @@ static void AZRAUpdateMusic(void) {
 
     MPNowPlayingPlaybackState state = center.playbackState;
 
-    id rateValue = info[MPNowPlayingInfoPropertyPlaybackRate];
+    id rateValue =
+        info[MPNowPlayingInfoPropertyPlaybackRate];
 
     CGFloat playbackRate = 0.0;
 
@@ -175,82 +329,50 @@ static void AZRAUpdateMusic(void) {
     BOOL playing =
         (state == MPNowPlayingPlaybackStatePlaying);
 
-    // Fallback for players that publish playback rate
-    // but do not publish their playback state.
-
     if (state == MPNowPlayingPlaybackStateUnknown) {
         playing = playbackRate > 0.0;
     }
-
-    NSString *title = nil;
-    NSString *artist = nil;
-
-    if ([info isKindOfClass:[NSDictionary class]]) {
-
-        id titleValue = info[MPMediaItemPropertyTitle];
-        id artistValue = info[MPMediaItemPropertyArtist];
-
-        if ([titleValue isKindOfClass:[NSString class]]) {
-            title = [(NSString *)titleValue
-                stringByTrimmingCharactersInSet:
-                NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        }
-
-        if ([artistValue isKindOfClass:[NSString class]]) {
-            artist = [(NSString *)artistValue
-                stringByTrimmingCharactersInSet:
-                NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        }
-    }
-
-    NSString *displayText = @"";
-
-    if (playing) {
-
-        if (title.length > 0 && artist.length > 0) {
-            displayText =
-                [NSString stringWithFormat:@"%@ — %@", title, artist];
-        }
-        else if (title.length > 0) {
-            displayText = title;
-        }
-        else if (artist.length > 0) {
-            displayText = artist;
-        }
-        else {
-            displayText = @"♫ Now Playing";
-        }
-    }
-
-    BOOL stateChanged = (azraIsPlaying != playing);
 
     azraIsPlaying = playing;
 
     if (playing) {
 
-        AZRAStopIdleAnimation();
+        NSString *title = info[MPMediaItemPropertyTitle];
+        NSString *artist = info[MPMediaItemPropertyArtist];
 
-        azraIdleFace.hidden = YES;
-        azraMusicLabel.hidden = NO;
+        BOOL hasTitle =
+            [title isKindOfClass:[NSString class]] &&
+            title.length > 0;
 
-        if (![azraMusicLabel.text isEqualToString:displayText]) {
-            azraMusicLabel.text = displayText;
+        BOOL hasArtist =
+            [artist isKindOfClass:[NSString class]] &&
+            artist.length > 0;
+
+        if (hasTitle && hasArtist) {
+            azraLabel.text =
+                [NSString stringWithFormat:@"%@\n%@",
+                 title, artist];
         }
+        else if (hasTitle) {
+            azraLabel.text = title;
+        }
+        else if (hasArtist) {
+            azraLabel.text = artist;
+        }
+        else {
+            azraLabel.text = @"♫ Now Playing";
+        }
+
+        azraLabel.numberOfLines = 2;
+        azraLabel.font = [UIFont systemFontOfSize:10.0
+                                            weight:UIFontWeightSemibold];
 
     } else {
 
-        azraMusicLabel.text = @"";
-        azraMusicLabel.hidden = YES;
+        AZRAUpdateBattery();
 
-        azraIdleFace.hidden = NO;
-
-        AZRAStartIdleAnimation();
-    }
-
-    if (stateChanged) {
-        // Keep the capsule responsive to state changes.
-        azraCapsule.accessibilityLabel =
-            playing ? @"Music playing" : @"AZRA Island idle";
+        azraLabel.font = [UIFont systemFontOfSize:11.0
+                                            weight:UIFontWeightSemibold];
     }
 }
 
@@ -262,8 +384,9 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     if (!azraWindow ||
         !azraCapsule ||
-        !azraMusicLabel ||
-        !azraIdleFace) {
+        !azraLabel ||
+        !azraIdleFace ||
+        !azraClockView) {
         return;
     }
 
@@ -283,12 +406,16 @@ static void AZRAUpdateLayout(BOOL animated) {
     CGFloat height = azraHeight;
 
     CGFloat x =
-        (screen.size.width - width) / 2.0 + azraHorizontal;
+        (screen.size.width - width) / 2.0
+        + azraHorizontal;
 
     CGFloat y = azraVertical;
 
-    x = MAX(10.0, MIN(x, screen.size.width - width - 10.0));
-    y = MAX(0.0, MIN(y, screen.size.height - height));
+    x = MAX(10.0,
+            MIN(x, screen.size.width - width - 10.0));
+
+    y = MAX(0.0,
+            MIN(y, screen.size.height - height));
 
     CGRect frame = CGRectMake(x, y, width, height);
 
@@ -299,20 +426,40 @@ static void AZRAUpdateLayout(BOOL animated) {
         azraCapsule.layer.cornerRadius =
             MIN(azraRadius, height / 2.0);
 
-        azraMusicLabel.frame =
-            CGRectMake(10.0, 0, width - 20.0, height);
+        CGFloat sideSize = MIN(22.0, height - 8.0);
 
-        azraIdleFace.frame =
-            CGRectMake(width - 38.0, 0, 28.0, height);
+        azraClockView.frame = CGRectMake(
+            8.0,
+            (height - sideSize) / 2.0,
+            sideSize,
+            sideSize
+        );
+
+        azraIdleFace.frame = CGRectMake(
+            width - sideSize - 8.0,
+            (height - sideSize) / 2.0,
+            sideSize,
+            sideSize
+        );
+
+        azraLabel.frame = CGRectMake(
+            sideSize + 15.0,
+            3.0,
+            MAX(30.0, width - (sideSize * 2.0) - 30.0),
+            height - 6.0
+        );
+
+        azraLabel.font =
+            [UIFont systemFontOfSize:11.0
+                              weight:UIFontWeightSemibold];
     };
 
     if (animated) {
 
         [UIView animateWithDuration:0.25
                               delay:0
-                            options:
-            UIViewAnimationOptionBeginFromCurrentState |
-            UIViewAnimationOptionCurveEaseInOut
+                            options:UIViewAnimationOptionBeginFromCurrentState |
+                                    UIViewAnimationOptionCurveEaseInOut
                          animations:updates
                          completion:nil];
 
@@ -321,6 +468,7 @@ static void AZRAUpdateLayout(BOOL animated) {
         updates();
     }
 
+    AZRAUpdateBattery();
     AZRAUpdateMusic();
 }
 
@@ -329,9 +477,6 @@ static void AZRAUpdateLayout(BOOL animated) {
 // =====================================
 
 @interface AZRAIslandController : UIViewController
-
-@property (nonatomic, strong) NSTimer *musicTimer;
-
 @end
 
 @implementation AZRAIslandController
@@ -343,46 +488,67 @@ static void AZRAUpdateLayout(BOOL animated) {
     self.view.backgroundColor = UIColor.clearColor;
     self.view.opaque = NO;
 
-    azraCapsule = [[UIView alloc] initWithFrame:CGRectZero];
+    azraCapsule =
+        [[UIView alloc] initWithFrame:CGRectZero];
 
     azraCapsule.backgroundColor = UIColor.blackColor;
     azraCapsule.clipsToBounds = YES;
     azraCapsule.userInteractionEnabled = YES;
 
-    // Music label
-
-    azraMusicLabel =
+    // Center label
+    azraLabel =
         [[UILabel alloc] initWithFrame:CGRectZero];
 
-    azraMusicLabel.textColor = UIColor.whiteColor;
-    azraMusicLabel.textAlignment = NSTextAlignmentCenter;
-    azraMusicLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    azraLabel.textColor = UIColor.whiteColor;
+    azraLabel.textAlignment = NSTextAlignmentCenter;
+    azraLabel.font =
+        [UIFont systemFontOfSize:11.0
+                          weight:UIFontWeightSemibold];
 
-    azraMusicLabel.adjustsFontSizeToFitWidth = YES;
-    azraMusicLabel.minimumScaleFactor = 0.70;
+    azraLabel.adjustsFontSizeToFitWidth = YES;
+    azraLabel.minimumScaleFactor = 0.65;
+    azraLabel.numberOfLines = 2;
+    azraLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-    azraMusicLabel.lineBreakMode =
-        NSLineBreakByTruncatingTail;
+    // Left analog clock
+    azraClockView =
+        [[AZRAClockView alloc] initWithFrame:CGRectZero];
 
-    // Idle face
+    azraClockView.backgroundColor = UIColor.clearColor;
+    azraClockView.userInteractionEnabled = NO;
 
+    // Right animated face
     azraIdleFace =
         [[UILabel alloc] initWithFrame:CGRectZero];
 
     azraIdleFace.text = @"☺";
     azraIdleFace.textColor = UIColor.whiteColor;
     azraIdleFace.textAlignment = NSTextAlignmentCenter;
-    azraIdleFace.font = [UIFont systemFontOfSize:21.0];
+    azraIdleFace.font = [UIFont systemFontOfSize:19.0
+                                          weight:UIFontWeightRegular];
 
-    azraIdleFace.hidden = NO;
+    azraIdleFace.userInteractionEnabled = NO;
 
-    [azraCapsule addSubview:azraMusicLabel];
+    [azraCapsule addSubview:azraLabel];
+    [azraCapsule addSubview:azraClockView];
     [azraCapsule addSubview:azraIdleFace];
 
     [self.view addSubview:azraCapsule];
 
-    // Tap interaction
+    // Gentle face animation
+    CABasicAnimation *faceAnimation =
+        [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
 
+    faceAnimation.fromValue = @(-1.5);
+    faceAnimation.toValue = @(1.5);
+    faceAnimation.duration = 0.85;
+    faceAnimation.autoreverses = YES;
+    faceAnimation.repeatCount = HUGE_VALF;
+
+    [azraIdleFace.layer addAnimation:faceAnimation
+                              forKey:@"azra.face.motion"];
+
+    // Tap gesture
     UITapGestureRecognizer *tap =
         [[UITapGestureRecognizer alloc]
             initWithTarget:self
@@ -394,35 +560,18 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     AZRAUpdateLayout(NO);
 
-    // Music polling timer
-
-    __weak typeof(self) weakSelf = self;
-
-    self.musicTimer =
-        [NSTimer timerWithTimeInterval:1.0
-                               repeats:YES
-                                 block:^(NSTimer *timer) {
-
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-
-        if (!strongSelf) {
-            [timer invalidate];
-            return;
-        }
-
-        AZRAUpdateMusic();
-    }];
-
-    [[NSRunLoop mainRunLoop]
-        addTimer:self.musicTimer
-        forMode:NSRunLoopCommonModes];
-
-    AZRAUpdateMusic();
-
-    // Screen changes
-
     NSNotificationCenter *center =
         NSNotificationCenter.defaultCenter;
+
+    [center addObserver:self
+               selector:@selector(batteryChanged:)
+                   name:UIDeviceBatteryLevelDidChangeNotification
+                 object:nil];
+
+    [center addObserver:self
+               selector:@selector(batteryChanged:)
+                   name:UIDeviceBatteryStateDidChangeNotification
+                 object:nil];
 
     [center addObserver:self
                selector:@selector(screenChanged:)
@@ -433,6 +582,45 @@ static void AZRAUpdateLayout(BOOL animated) {
                selector:@selector(screenChanged:)
                    name:UIApplicationDidBecomeActiveNotification
                  object:nil];
+
+    // Music status refresh
+    azraMusicTimer =
+        [NSTimer scheduledTimerWithTimeInterval:1.0
+                                         target:self
+                                       selector:@selector(refreshMusic:)
+                                       userInfo:nil
+                                        repeats:YES];
+
+    // Analog clock refresh
+    azraClockTimer =
+        [NSTimer scheduledTimerWithTimeInterval:1.0
+                                         target:self
+                                       selector:@selector(refreshClock:)
+                                       userInfo:nil
+                                        repeats:YES];
+
+    [[NSRunLoop mainRunLoop] addTimer:azraMusicTimer
+                              forMode:NSRunLoopCommonModes];
+
+    [[NSRunLoop mainRunLoop] addTimer:azraClockTimer
+                              forMode:NSRunLoopCommonModes];
+
+    AZRAUpdateMusic();
+}
+
+- (void)refreshMusic:(NSTimer *)timer {
+
+    AZRAUpdateMusic();
+}
+
+- (void)refreshClock:(NSTimer *)timer {
+
+    [azraClockView setNeedsDisplay];
+}
+
+- (void)batteryChanged:(NSNotification *)notification {
+
+    AZRAUpdateBattery();
 }
 
 - (void)screenChanged:(NSNotification *)notification {
@@ -441,7 +629,6 @@ static void AZRAUpdateLayout(BOOL animated) {
 
         AZRALoadPreferences();
         AZRAUpdateLayout(NO);
-        AZRAUpdateMusic();
 
     });
 }
@@ -455,7 +642,11 @@ static void AZRAUpdateLayout(BOOL animated) {
 
 - (void)dealloc {
 
-    [self.musicTimer invalidate];
+    [azraMusicTimer invalidate];
+    [azraClockTimer invalidate];
+
+    azraMusicTimer = nil;
+    azraClockTimer = nil;
 
     [NSNotificationCenter.defaultCenter
         removeObserver:self];
@@ -494,6 +685,8 @@ static void AZRAPreferencesChanged(
         return;
     }
 
+    UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW,
                       (int64_t)(2 * NSEC_PER_SEC)),
@@ -502,6 +695,7 @@ static void AZRAPreferencesChanged(
         if (azraWindow) return;
 
         AZRALoadPreferences();
+        AZRAUpdateBattery();
 
         CGRect screen = UIScreen.mainScreen.bounds;
 
@@ -514,14 +708,12 @@ static void AZRAPreferencesChanged(
 
         window.windowLevel = UIWindowLevelStatusBar + 1;
 
-        azraWindow = window;
-
         window.rootViewController =
             [AZRAIslandController new];
 
-        [window setHidden:NO];
+        azraWindow = window;
 
-        AZRAUpdateLayout(NO);
+        [window setHidden:NO];
 
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
