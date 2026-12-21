@@ -27,8 +27,7 @@ AZRAIslandPrefs_CFLAGS = -fobjc-arc
 
 AZRAIslandPrefs_INSTALL_PATH = /Library/PreferenceBundles
 
-AZRAIslandPrefs_RESOURCE_FILES = \
-    AZRAIslandPrefs/Root.plist \
-    AZRAIslandPrefs/Info.plist
+# Copy both Info.plist and Root.plist
+AZRAIslandPrefs_RESOURCE_DIRS = AZRAIslandPrefs
 
 include $(THEOS_MAKE_PATH)/bundle.mk
