@@ -1,7 +1,7 @@
 
 Package: com.azra.island
 Name: AZRA Island
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64
 Description: Minimal Dynamic Island experience for iOS 15.
 Maintainer: AZRA
