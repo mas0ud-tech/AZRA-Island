@@ -18,12 +18,14 @@ static CFStringRef const kAZRAPreferencesChangedNotification =
 #pragma mark - Specifiers
 
 - (NSArray *)specifiers {
+
     if (!_specifiers) {
+
         _specifiers = [self loadSpecifiersFromPlistName:@"Root"
                                                   target:self];
 
         if (!_specifiers) {
-            _specifiers = @[];
+            _specifiers = [NSMutableArray array];
         }
     }
 
@@ -33,6 +35,7 @@ static CFStringRef const kAZRAPreferencesChangedNotification =
 #pragma mark - Defaults
 
 - (NSUserDefaults *)azraDefaults {
+
     return [[NSUserDefaults alloc]
         initWithSuiteName:kAZRAPreferencesSuite];
 }
