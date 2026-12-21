@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <objc/message.h>
 #import <math.h>
 
 static UIWindow *azraWindow;
@@ -9,10 +10,15 @@ static UIView *azraCapsule;
 static UILabel *azraLabel;
 static UILabel *azraIdleFace;
 static UIView *azraClockView;
+static UIView *azraPlayerIcon;
+static UIView *azraEqualizer;
 
 static BOOL azraExpanded = NO;
 static BOOL azraIsCharging = NO;
 static BOOL azraIsPlaying = NO;
+static BOOL azraLastMusicMode = NO;
+static BOOL azraIsSpotify = NO;
+
 static NSInteger azraBatteryPercent = -1;
 
 static NSTimer *azraMusicTimer;
@@ -45,13 +51,11 @@ static void AZRAUpdateLayout(BOOL animated);
 - (void)drawRect:(CGRect)rect {
 
     CGContextRef context = UIGraphicsGetCurrentContext();
-
     if (!context) return;
 
     CGFloat size = MIN(rect.size.width, rect.size.height);
     CGPoint center = CGPointMake(rect.size.width / 2.0,
                                  rect.size.height / 2.0);
-
     CGFloat radius = size * 0.43;
 
     CGContextSetStrokeColorWithColor(
@@ -77,12 +81,10 @@ static void AZRAUpdateLayout(BOOL animated);
             fromDate:[NSDate date]];
 
     CGFloat hour =
-        (components.hour % 12) +
-        components.minute / 60.0;
+        (components.hour % 12) + components.minute / 60.0;
 
     CGFloat minute =
-        components.minute +
-        components.second / 60.0;
+        components.minute + components.second / 60.0;
 
     CGFloat second = components.second;
 
@@ -97,9 +99,7 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGContextSetLineCap(context, kCGLineCapRound);
 
-    // Hour hand
     CGContextSetLineWidth(context, 2.0);
-
     CGContextMoveToPoint(context, center.x, center.y);
     CGContextAddLineToPoint(
         context,
@@ -108,9 +108,7 @@ static void AZRAUpdateLayout(BOOL animated);
     );
     CGContextStrokePath(context);
 
-    // Minute hand
     CGContextSetLineWidth(context, 1.4);
-
     CGContextMoveToPoint(context, center.x, center.y);
     CGContextAddLineToPoint(
         context,
@@ -119,14 +117,12 @@ static void AZRAUpdateLayout(BOOL animated);
     );
     CGContextStrokePath(context);
 
-    // Second hand
     CGContextSetStrokeColorWithColor(
         context,
         [UIColor colorWithWhite:1.0 alpha:0.55].CGColor
     );
 
     CGContextSetLineWidth(context, 0.8);
-
     CGContextMoveToPoint(context, center.x, center.y);
     CGContextAddLineToPoint(
         context,
@@ -135,7 +131,6 @@ static void AZRAUpdateLayout(BOOL animated);
     );
     CGContextStrokePath(context);
 
-    // Center point
     CGContextSetFillColorWithColor(
         context,
         UIColor.whiteColor.CGColor
@@ -148,6 +143,248 @@ static void AZRAUpdateLayout(BOOL animated);
                    3.0,
                    3.0)
     );
+}
+
+@end
+
+// =====================================
+// Player Icon
+// Spotify logo / Generic Play triangle
+// =====================================
+
+@interface AZRAPlayerIconView : UIView
+@property(nonatomic, assign) BOOL spotify;
+@end
+
+@implementation AZRAPlayerIconView
+
+- (void)drawRect:(CGRect)rect {
+
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) return;
+
+    CGFloat size = MIN(rect.size.width, rect.size.height);
+    CGFloat centerX = rect.size.width / 2.0;
+    CGFloat centerY = rect.size.height / 2.0;
+
+    if (self.spotify) {
+
+        CGFloat radius = size * 0.46;
+
+        CGContextSetFillColorWithColor(
+            context,
+            [UIColor colorWithRed:0.11
+                            green:0.72
+                             blue:0.32
+                            alpha:1.0].CGColor
+        );
+
+        CGContextFillEllipseInRect(
+            context,
+            CGRectMake(centerX - radius,
+                       centerY - radius,
+                       radius * 2.0,
+                       radius * 2.0)
+        );
+
+        CGContextSaveGState(context);
+
+        CGContextSetStrokeColorWithColor(
+            context,
+            [UIColor colorWithRed:0.02
+                            green:0.08
+                             blue:0.04
+                            alpha:1.0].CGColor
+        );
+
+        CGContextSetLineCap(context, kCGLineCapRound);
+
+        CGFloat lineWidth = size * 0.075;
+        CGContextSetLineWidth(context, lineWidth);
+
+        CGContextMoveToPoint(context,
+                             centerX - size * 0.24,
+                             centerY - size * 0.13);
+
+        CGContextAddQuadCurveToPoint(
+            context,
+            centerX,
+            centerY - size * 0.27,
+            centerX + size * 0.25,
+            centerY - size * 0.12
+        );
+        CGContextStrokePath(context);
+
+        CGContextSetLineWidth(context, lineWidth * 0.85);
+
+        CGContextMoveToPoint(context,
+                             centerX - size * 0.21,
+                             centerY);
+
+        CGContextAddQuadCurveToPoint(
+            context,
+            centerX,
+            centerY - size * 0.10,
+            centerX + size * 0.21,
+            centerY + size * 0.02
+        );
+        CGContextStrokePath(context);
+
+        CGContextSetLineWidth(context, lineWidth * 0.7);
+
+        CGContextMoveToPoint(context,
+                             centerX - size * 0.17,
+                             centerY + size * 0.12);
+
+        CGContextAddQuadCurveToPoint(
+            context,
+            centerX,
+            centerY + size * 0.04,
+            centerX + size * 0.17,
+            centerY + size * 0.14
+        );
+        CGContextStrokePath(context);
+
+        CGContextRestoreGState(context);
+
+    } else {
+
+        CGContextSetFillColorWithColor(
+            context,
+            UIColor.whiteColor.CGColor
+        );
+
+        CGContextMoveToPoint(
+            context,
+            centerX - size * 0.23,
+            centerY - size * 0.34
+        );
+
+        CGContextAddLineToPoint(
+            context,
+            centerX + size * 0.34,
+            centerY
+        );
+
+        CGContextAddLineToPoint(
+            context,
+            centerX - size * 0.23,
+            centerY + size * 0.34
+        );
+
+        CGContextClosePath(context);
+        CGContextFillPath(context);
+    }
+}
+
+@end
+
+// =====================================
+// Animated Equalizer
+// =====================================
+
+@interface AZRAEqualizerView : UIView
+@property(nonatomic, strong) NSMutableArray<CALayer *> *bars;
+@end
+
+@implementation AZRAEqualizerView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+
+    self = [super initWithFrame:frame];
+
+    if (self) {
+
+        self.backgroundColor = UIColor.clearColor;
+        self.userInteractionEnabled = NO;
+
+        _bars = [NSMutableArray array];
+
+        NSArray *heights = @[
+            @0.42, @0.78, @0.55, @1.0,
+            @0.64, @0.88, @0.46
+        ];
+
+        NSArray *durations = @[
+            @0.62, @0.78, @0.68, @0.85,
+            @0.72, @0.92, @0.65
+        ];
+
+        for (NSInteger i = 0; i < 7; i++) {
+
+            CALayer *bar = [CALayer layer];
+
+            bar.backgroundColor =
+                [UIColor colorWithWhite:1.0 alpha:0.92].CGColor;
+
+            bar.cornerRadius = 1.0;
+            bar.anchorPoint = CGPointMake(0.5, 1.0);
+
+            [self.layer addSublayer:bar];
+            [_bars addObject:bar];
+
+            CGFloat peak = [heights[i] doubleValue];
+
+            CAKeyframeAnimation *animation =
+                [CAKeyframeAnimation animationWithKeyPath:@"transform.scale.y"];
+
+            animation.values = @[
+                @(0.25),
+                @(peak),
+                @(0.38),
+                @(MAX(0.25, peak * 0.72)),
+                @(0.25)
+            ];
+
+            animation.duration =
+                [durations[i] doubleValue];
+
+            animation.repeatCount = HUGE_VALF;
+            animation.calculationMode = kCAAnimationCubic;
+
+            animation.beginTime =
+                CACurrentMediaTime() + (i * 0.075);
+
+            [bar addAnimation:animation
+                       forKey:@"azra.equalizer.motion"];
+        }
+    }
+
+    return self;
+}
+
+- (void)layoutSubviews {
+
+    [super layoutSubviews];
+
+    CGFloat count = 7.0;
+    CGFloat barWidth = 2.0;
+    CGFloat spacing = 2.0;
+
+    CGFloat totalWidth =
+        count * barWidth + (count - 1.0) * spacing;
+
+    CGFloat startX =
+        (self.bounds.size.width - totalWidth) / 2.0;
+
+    CGFloat barHeight = self.bounds.size.height * 0.88;
+
+    for (NSInteger i = 0; i < self.bars.count; i++) {
+
+        CALayer *bar = self.bars[i];
+
+        bar.bounds = CGRectMake(
+            0,
+            0,
+            barWidth,
+            barHeight
+        );
+
+        bar.position = CGPointMake(
+            startX + i * (barWidth + spacing) + barWidth / 2.0,
+            self.bounds.size.height - 1.0
+        );
+    }
 }
 
 @end
@@ -244,6 +481,64 @@ static void AZRALoadPreferences(void) {
 }
 
 // =====================================
+// Spotify Detection
+// =====================================
+
+static BOOL AZRADetectSpotify(void) {
+
+    Class controllerClass =
+        NSClassFromString(@"SBMediaController");
+
+    if (!controllerClass) return NO;
+
+    SEL sharedSelector =
+        NSSelectorFromString(@"sharedInstance");
+
+    if (![controllerClass respondsToSelector:sharedSelector]) {
+        return NO;
+    }
+
+    id controller =
+        ((id (*)(id, SEL))objc_msgSend)(
+            controllerClass,
+            sharedSelector
+        );
+
+    if (!controller) return NO;
+
+    SEL appSelector =
+        NSSelectorFromString(@"nowPlayingApplication");
+
+    if (![controller respondsToSelector:appSelector]) {
+        return NO;
+    }
+
+    id application =
+        ((id (*)(id, SEL))objc_msgSend)(
+            controller,
+            appSelector
+        );
+
+    if (!application) return NO;
+
+    SEL bundleSelector =
+        NSSelectorFromString(@"bundleIdentifier");
+
+    if (![application respondsToSelector:bundleSelector]) {
+        return NO;
+    }
+
+    id bundleIdentifier =
+        ((id (*)(id, SEL))objc_msgSend)(
+            application,
+            bundleSelector
+        );
+
+    return [bundleIdentifier isKindOfClass:[NSString class]] &&
+           [bundleIdentifier isEqualToString:@"com.spotify.client"];
+}
+
+// =====================================
 // Battery
 // =====================================
 
@@ -300,6 +595,9 @@ static void AZRAUpdateBattery(void) {
     }
 
     azraLabel.numberOfLines = 1;
+    azraLabel.font =
+        [UIFont systemFontOfSize:11.0
+                          weight:UIFontWeightSemibold];
 }
 
 // =====================================
@@ -360,19 +658,94 @@ static void AZRAUpdateMusic(void) {
             azraLabel.text = artist;
         }
         else {
-            azraLabel.text = @"♫ Now Playing";
+            azraLabel.text = @"Now Playing";
         }
 
         azraLabel.numberOfLines = 2;
-        azraLabel.font = [UIFont systemFontOfSize:10.0
-                                            weight:UIFontWeightSemibold];
+        azraLabel.font =
+            [UIFont systemFontOfSize:10.0
+                              weight:UIFontWeightSemibold];
+
+        azraLabel.textAlignment = NSTextAlignmentCenter;
+
+        azraIsSpotify = AZRADetectSpotify();
 
     } else {
 
-        AZRAUpdateBattery();
+        azraLabel.numberOfLines = 1;
+        azraLabel.font =
+            [UIFont systemFontOfSize:11.0
+                              weight:UIFontWeightSemibold];
 
-        azraLabel.font = [UIFont systemFontOfSize:11.0
-                                            weight:UIFontWeightSemibold];
+        azraIsSpotify = NO;
+
+        AZRAUpdateBattery();
+    }
+
+    BOOL musicModeChanged =
+        (azraLastMusicMode != playing);
+
+    azraLastMusicMode = playing;
+
+    if (musicModeChanged) {
+
+        [UIView animateWithDuration:0.22
+                              delay:0
+                            options:UIViewAnimationOptionBeginFromCurrentState |
+                                    UIViewAnimationOptionCurveEaseInOut
+                         animations:^{
+
+            azraClockView.alpha = playing ? 0.0 : 1.0;
+            azraIdleFace.alpha = playing ? 0.0 : 1.0;
+
+            azraPlayerIcon.alpha = playing ? 1.0 : 0.0;
+            azraEqualizer.alpha = playing ? 1.0 : 0.0;
+
+        } completion:^(BOOL finished) {
+
+            azraClockView.hidden = playing;
+            azraIdleFace.hidden = playing;
+
+            azraPlayerIcon.hidden = !playing;
+            azraEqualizer.hidden = !playing;
+        }];
+    }
+
+    if (playing) {
+
+        azraClockView.hidden = YES;
+        azraIdleFace.hidden = YES;
+
+        azraPlayerIcon.hidden = NO;
+        azraEqualizer.hidden = NO;
+
+        azraClockView.alpha = 0.0;
+        azraIdleFace.alpha = 0.0;
+
+        azraPlayerIcon.alpha = 1.0;
+        azraEqualizer.alpha = 1.0;
+
+        AZRAPlayerIconView *icon =
+            (AZRAPlayerIconView *)azraPlayerIcon;
+
+        if (icon.spotify != azraIsSpotify) {
+            icon.spotify = azraIsSpotify;
+            [icon setNeedsDisplay];
+        }
+
+    } else {
+
+        azraClockView.hidden = NO;
+        azraIdleFace.hidden = NO;
+
+        azraPlayerIcon.hidden = YES;
+        azraEqualizer.hidden = YES;
+
+        azraClockView.alpha = 1.0;
+        azraIdleFace.alpha = 1.0;
+
+        azraPlayerIcon.alpha = 0.0;
+        azraEqualizer.alpha = 0.0;
     }
 }
 
@@ -386,7 +759,9 @@ static void AZRAUpdateLayout(BOOL animated) {
         !azraCapsule ||
         !azraLabel ||
         !azraIdleFace ||
-        !azraClockView) {
+        !azraClockView ||
+        !azraPlayerIcon ||
+        !azraEqualizer) {
         return;
     }
 
@@ -428,6 +803,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
         CGFloat sideSize = MIN(22.0, height - 8.0);
 
+        // Idle clock - left
         azraClockView.frame = CGRectMake(
             8.0,
             (height - sideSize) / 2.0,
@@ -435,6 +811,7 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
+        // Idle face - right
         azraIdleFace.frame = CGRectMake(
             width - sideSize - 8.0,
             (height - sideSize) / 2.0,
@@ -442,16 +819,32 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
+        // Music player icon - left
+        azraPlayerIcon.frame = CGRectMake(
+            8.0,
+            (height - sideSize) / 2.0,
+            sideSize,
+            sideSize
+        );
+
+        // Music title and artist - center
+        CGFloat leftSpace = 34.0;
+        CGFloat rightSpace = 36.0;
+
         azraLabel.frame = CGRectMake(
-            sideSize + 15.0,
+            leftSpace,
             3.0,
-            MAX(30.0, width - (sideSize * 2.0) - 30.0),
+            MAX(30.0, width - leftSpace - rightSpace),
             height - 6.0
         );
 
-        azraLabel.font =
-            [UIFont systemFontOfSize:11.0
-                              weight:UIFontWeightSemibold];
+        // Equalizer - right
+        azraEqualizer.frame = CGRectMake(
+            width - 31.0,
+            (height - 22.0) / 2.0,
+            25.0,
+            22.0
+        );
     };
 
     if (animated) {
@@ -501,6 +894,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     azraLabel.textColor = UIColor.whiteColor;
     azraLabel.textAlignment = NSTextAlignmentCenter;
+
     azraLabel.font =
         [UIFont systemFontOfSize:11.0
                           weight:UIFontWeightSemibold];
@@ -510,32 +904,55 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraLabel.numberOfLines = 2;
     azraLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-    // Left analog clock
+    // Analog clock
     azraClockView =
         [[AZRAClockView alloc] initWithFrame:CGRectZero];
 
     azraClockView.backgroundColor = UIColor.clearColor;
     azraClockView.userInteractionEnabled = NO;
 
-    // Right animated face
+    // Idle face
     azraIdleFace =
         [[UILabel alloc] initWithFrame:CGRectZero];
 
     azraIdleFace.text = @"☺";
     azraIdleFace.textColor = UIColor.whiteColor;
     azraIdleFace.textAlignment = NSTextAlignmentCenter;
-    azraIdleFace.font = [UIFont systemFontOfSize:19.0
-                                          weight:UIFontWeightRegular];
+
+    azraIdleFace.font =
+        [UIFont systemFontOfSize:19.0
+                          weight:UIFontWeightRegular];
 
     azraIdleFace.userInteractionEnabled = NO;
+
+    // Music icon
+    azraPlayerIcon =
+        [[AZRAPlayerIconView alloc] initWithFrame:CGRectZero];
+
+    ((AZRAPlayerIconView *)azraPlayerIcon).spotify = NO;
+
+    azraPlayerIcon.backgroundColor = UIColor.clearColor;
+    azraPlayerIcon.userInteractionEnabled = NO;
+    azraPlayerIcon.hidden = YES;
+    azraPlayerIcon.alpha = 0.0;
+
+    // Music equalizer
+    azraEqualizer =
+        [[AZRAEqualizerView alloc] initWithFrame:CGRectZero];
+
+    azraEqualizer.backgroundColor = UIColor.clearColor;
+    azraEqualizer.hidden = YES;
+    azraEqualizer.alpha = 0.0;
 
     [azraCapsule addSubview:azraLabel];
     [azraCapsule addSubview:azraClockView];
     [azraCapsule addSubview:azraIdleFace];
+    [azraCapsule addSubview:azraPlayerIcon];
+    [azraCapsule addSubview:azraEqualizer];
 
     [self.view addSubview:azraCapsule];
 
-    // Gentle face animation
+    // Gentle idle face animation
     CABasicAnimation *faceAnimation =
         [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
 
@@ -583,21 +1000,20 @@ static void AZRAUpdateLayout(BOOL animated) {
                    name:UIApplicationDidBecomeActiveNotification
                  object:nil];
 
-    // Music status refresh
+    // Timers: common run loop mode
     azraMusicTimer =
-        [NSTimer scheduledTimerWithTimeInterval:1.0
-                                         target:self
-                                       selector:@selector(refreshMusic:)
-                                       userInfo:nil
-                                        repeats:YES];
+        [NSTimer timerWithTimeInterval:1.0
+                                target:self
+                              selector:@selector(refreshMusic:)
+                              userInfo:nil
+                               repeats:YES];
 
-    // Analog clock refresh
     azraClockTimer =
-        [NSTimer scheduledTimerWithTimeInterval:1.0
-                                         target:self
-                                       selector:@selector(refreshClock:)
-                                       userInfo:nil
-                                        repeats:YES];
+        [NSTimer timerWithTimeInterval:1.0
+                                target:self
+                              selector:@selector(refreshClock:)
+                              userInfo:nil
+                               repeats:YES];
 
     [[NSRunLoop mainRunLoop] addTimer:azraMusicTimer
                               forMode:NSRunLoopCommonModes];
@@ -609,17 +1025,16 @@ static void AZRAUpdateLayout(BOOL animated) {
 }
 
 - (void)refreshMusic:(NSTimer *)timer {
-
     AZRAUpdateMusic();
 }
 
 - (void)refreshClock:(NSTimer *)timer {
-
-    [azraClockView setNeedsDisplay];
+    if (!azraIsPlaying) {
+        [azraClockView setNeedsDisplay];
+    }
 }
 
 - (void)batteryChanged:(NSNotification *)notification {
-
     AZRAUpdateBattery();
 }
 
