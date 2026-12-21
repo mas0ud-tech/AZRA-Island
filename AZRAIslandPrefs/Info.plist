@@ -23,5 +23,8 @@
 
     <key>NSPrincipalClass</key>
     <string>AZRAIslandPrefsController</string>
+
+    <key>defaults</key>
+    <string>com.azra.island</string>
 </dict>
 </plist>
