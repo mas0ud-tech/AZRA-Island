@@ -647,28 +647,79 @@ static void AZRALoadPreferences(void) {
 }
 
 // =====================================
-// Spotify Detection
+// Media Controller
 // =====================================
 
-static BOOL AZRADetectSpotify(void) {
+// Access SpringBoard media controller dynamically.
+// This avoids a direct private-framework header dependency.
+
+static id AZRAGetMediaController(void) {
 
     Class controllerClass =
         NSClassFromString(@"SBMediaController");
 
-    if (!controllerClass) return NO;
+    if (!controllerClass) return nil;
 
     SEL sharedSelector =
         NSSelectorFromString(@"sharedInstance");
 
     if (![controllerClass respondsToSelector:sharedSelector]) {
-        return NO;
+        return nil;
     }
 
-    id controller =
-        ((id (*)(id, SEL))objc_msgSend)(
-            controllerClass,
-            sharedSelector
+    return ((id (*)(id, SEL))objc_msgSend)(
+        controllerClass,
+        sharedSelector
+    );
+}
+
+// =====================================
+// Music Playback Detection
+// =====================================
+
+static BOOL AZRAIsMusicPlaying(void) {
+
+    id controller = AZRAGetMediaController();
+
+    SEL playingSelector =
+        NSSelectorFromString(@"isPlaying");
+
+    // Primary detection: SpringBoard media state.
+    if (controller &&
+        [controller respondsToSelector:playingSelector]) {
+
+        return ((BOOL (*)(id, SEL))objc_msgSend)(
+            controller,
+            playingSelector
         );
+    }
+
+    // Fallback detection: Now Playing playback rate.
+    MPNowPlayingInfoCenter *center =
+        [MPNowPlayingInfoCenter defaultCenter];
+
+    NSDictionary *info = center.nowPlayingInfo;
+
+    id rateValue =
+        info[MPNowPlayingInfoPropertyPlaybackRate];
+
+    if ([rateValue respondsToSelector:@selector(doubleValue)]) {
+
+        CGFloat playbackRate = [rateValue doubleValue];
+
+        return isfinite(playbackRate) && playbackRate > 0.0;
+    }
+
+    return NO;
+}
+
+// =====================================
+// Spotify Detection
+// =====================================
+
+static BOOL AZRADetectSpotify(void) {
+
+    id controller = AZRAGetMediaController();
 
     if (!controller) return NO;
 
@@ -723,24 +774,8 @@ static void AZRAUpdateMusic(void) {
 
     NSDictionary *info = center.nowPlayingInfo;
 
-    MPNowPlayingPlaybackState state =
-        center.playbackState;
-
-    id rateValue =
-        info[MPNowPlayingInfoPropertyPlaybackRate];
-
-    CGFloat playbackRate = 0.0;
-
-    if ([rateValue respondsToSelector:@selector(doubleValue)]) {
-        playbackRate = [rateValue doubleValue];
-    }
-
-    BOOL playing =
-        (state == MPNowPlayingPlaybackStatePlaying);
-
-    if (state == MPNowPlayingPlaybackStateUnknown) {
-        playing = playbackRate > 0.0;
-    }
+    // Use SpringBoard playback detection first.
+    BOOL playing = AZRAIsMusicPlaying();
 
     azraIsPlaying = playing;
 
@@ -797,7 +832,7 @@ static void AZRAUpdateMusic(void) {
 
     } else {
 
-        // Empty center during idle
+        // Empty center during idle.
         azraLabel.text = @"";
         azraLabel.numberOfLines = 1;
 
@@ -818,14 +853,14 @@ static void AZRAUpdateMusic(void) {
         }
     }
 
-    // Initial state or playback mode change
+    // Initial state or playback mode change.
     if (!azraMusicModeInitialized ||
         azraLastMusicMode != playing) {
 
         azraMusicModeInitialized = YES;
         azraLastMusicMode = playing;
 
-        // Make all views available for transition
+        // Make all views available for transition.
         azraClockView.hidden = NO;
         azraIdleFace.hidden = NO;
         azraPlayerIcon.hidden = NO;
@@ -932,7 +967,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
         CGFloat sideSize = MIN(22.0, height - 8.0);
 
-        // Clock - left
+        // Clock - left.
         azraClockView.frame = CGRectMake(
             8.0,
             (height - sideSize) / 2.0,
@@ -940,7 +975,7 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
-        // Neon face - right
+        // Neon face - right.
         azraIdleFace.frame = CGRectMake(
             width - sideSize - 8.0,
             (height - sideSize) / 2.0,
@@ -948,7 +983,7 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
-        // Music icon - left
+        // Music icon - left.
         azraPlayerIcon.frame = CGRectMake(
             8.0,
             (height - sideSize) / 2.0,
@@ -956,7 +991,7 @@ static void AZRAUpdateLayout(BOOL animated) {
             sideSize
         );
 
-        // Music title and artist - center
+        // Music title and artist - center.
         CGFloat leftSpace = 34.0;
         CGFloat rightSpace = 36.0;
 
@@ -967,7 +1002,7 @@ static void AZRAUpdateLayout(BOOL animated) {
             height - 6.0
         );
 
-        // Equalizer - right
+        // Equalizer - right.
         azraEqualizer.frame = CGRectMake(
             width - 31.0,
             (height - 22.0) / 2.0,
@@ -1010,14 +1045,14 @@ static void AZRAUpdateLayout(BOOL animated) {
     self.view.backgroundColor = UIColor.clearColor;
     self.view.opaque = NO;
 
-    // Capsule
+    // Capsule.
     azraCapsule = [[UIView alloc] initWithFrame:CGRectZero];
 
     azraCapsule.backgroundColor = UIColor.blackColor;
     azraCapsule.clipsToBounds = YES;
     azraCapsule.userInteractionEnabled = YES;
 
-    // Center label
+    // Center label.
     azraLabel = [[UILabel alloc] initWithFrame:CGRectZero];
 
     azraLabel.textColor = UIColor.whiteColor;
@@ -1032,21 +1067,21 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraLabel.numberOfLines = 2;
     azraLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-    // Analog clock
+    // Analog clock.
     azraClockView =
         [[AZRAClockView alloc] initWithFrame:CGRectZero];
 
     azraClockView.backgroundColor = UIColor.clearColor;
     azraClockView.userInteractionEnabled = NO;
 
-    // Neon idle face
+    // Neon idle face.
     azraIdleFace =
         [[AZRAIdleFaceView alloc] initWithFrame:CGRectZero];
 
     azraIdleFace.backgroundColor = UIColor.clearColor;
     azraIdleFace.userInteractionEnabled = NO;
 
-    // Gentle idle movement
+    // Gentle idle movement.
     CABasicAnimation *faceAnimation =
         [CABasicAnimation
             animationWithKeyPath:@"transform.translation.y"];
@@ -1061,7 +1096,7 @@ static void AZRAUpdateLayout(BOOL animated) {
         addAnimation:faceAnimation
         forKey:@"azra.face.motion"];
 
-    // Music icon
+    // Music icon.
     azraPlayerIcon =
         [[AZRAPlayerIconView alloc] initWithFrame:CGRectZero];
 
@@ -1072,7 +1107,7 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraPlayerIcon.hidden = YES;
     azraPlayerIcon.alpha = 0.0;
 
-    // Music equalizer
+    // Music equalizer.
     azraEqualizer =
         [[AZRAEqualizerView alloc] initWithFrame:CGRectZero];
 
@@ -1080,7 +1115,7 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraEqualizer.hidden = YES;
     azraEqualizer.alpha = 0.0;
 
-    // Add views
+    // Add views.
     [azraCapsule addSubview:azraLabel];
     [azraCapsule addSubview:azraClockView];
     [azraCapsule addSubview:azraIdleFace];
@@ -1089,7 +1124,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     [self.view addSubview:azraCapsule];
 
-    // Tap gesture
+    // Tap gesture.
     UITapGestureRecognizer *tap =
         [[UITapGestureRecognizer alloc]
             initWithTarget:self
@@ -1114,7 +1149,7 @@ static void AZRAUpdateLayout(BOOL animated) {
                    name:UIApplicationDidBecomeActiveNotification
                  object:nil];
 
-    // Music refresh timer
+    // Music refresh timer.
     azraMusicTimer =
         [NSTimer timerWithTimeInterval:1.0
                                 target:self
@@ -1122,7 +1157,7 @@ static void AZRAUpdateLayout(BOOL animated) {
                               userInfo:nil
                                repeats:YES];
 
-    // Clock refresh timer
+    // Clock refresh timer.
     azraClockTimer =
         [NSTimer timerWithTimeInterval:1.0
                                 target:self
