@@ -180,14 +180,21 @@ static void AZRAUpdateThermalState(void);
 @end
 
 // =====================================
-// Thermal Reactive Neon Idle Face
+// Thermal Reactive Living Idle Face
 // =====================================
 
 @interface AZRAIdleFaceView : UIView
 
 @property(nonatomic, strong) UIColor *faceColor;
+@property(nonatomic, strong) CAShapeLayer *leftEye;
+@property(nonatomic, strong) CAShapeLayer *rightEye;
+@property(nonatomic, strong) NSTimer *blinkTimer;
+@property(nonatomic, assign) BOOL faceActive;
 
 - (void)setThermalColor:(UIColor *)color;
+- (void)setFaceActive:(BOOL)active;
+- (void)scheduleNextBlink;
+- (void)blink;
 
 @end
 
@@ -208,6 +215,26 @@ static void AZRAUpdateThermalState(void);
                             green:1.0
                              blue:0.48
                             alpha:1.0];
+
+        _faceActive = NO;
+
+        _leftEye = [CAShapeLayer layer];
+        _rightEye = [CAShapeLayer layer];
+
+        _leftEye.strokeColor = _faceColor.CGColor;
+        _rightEye.strokeColor = _faceColor.CGColor;
+
+        _leftEye.fillColor = UIColor.clearColor.CGColor;
+        _rightEye.fillColor = UIColor.clearColor.CGColor;
+
+        _leftEye.lineWidth = 1.7;
+        _rightEye.lineWidth = 1.7;
+
+        _leftEye.lineCap = kCALineCapRound;
+        _rightEye.lineCap = kCALineCapRound;
+
+        [self.layer addSublayer:_leftEye];
+        [self.layer addSublayer:_rightEye];
     }
 
     return self;
@@ -227,17 +254,206 @@ static void AZRAUpdateThermalState(void);
                     animations:^{
 
         self.faceColor = color;
+
+        self.leftEye.strokeColor = color.CGColor;
+        self.rightEye.strokeColor = color.CGColor;
+
         [self setNeedsDisplay];
 
     } completion:nil];
 }
+
+// =====================================
+// Eye Layout
+// =====================================
+
+- (void)layoutSubviews {
+
+    [super layoutSubviews];
+
+    CGFloat size = MIN(
+        self.bounds.size.width,
+        self.bounds.size.height
+    );
+
+    CGFloat centerX = self.bounds.size.width / 2.0;
+    CGFloat centerY = self.bounds.size.height / 2.0;
+
+    CGFloat radius = size * 0.40;
+
+    CGFloat eyeY = centerY - radius * 0.28;
+    CGFloat eyeOffset = radius * 0.38;
+
+    CGFloat eyeHeight = 3.0;
+
+    _leftEye.bounds = CGRectMake(
+        0,
+        0,
+        2.0,
+        eyeHeight
+    );
+
+    _rightEye.bounds = CGRectMake(
+        0,
+        0,
+        2.0,
+        eyeHeight
+    );
+
+    _leftEye.position = CGPointMake(
+        centerX - eyeOffset,
+        eyeY
+    );
+
+    _rightEye.position = CGPointMake(
+        centerX + eyeOffset,
+        eyeY
+    );
+
+    CGMutablePathRef path = CGPathCreateMutable();
+
+    CGPathMoveToPoint(path, NULL, 1.0, 0.0);
+
+    CGPathAddLineToPoint(
+        path,
+        NULL,
+        1.0,
+        eyeHeight
+    );
+
+    _leftEye.path = path;
+    _rightEye.path = path;
+
+    CGPathRelease(path);
+}
+
+// =====================================
+// Living Face Activation
+// =====================================
+
+- (void)setFaceActive:(BOOL)active {
+
+    // Prevent resetting the blink timer every music refresh.
+    if (_faceActive == active) return;
+
+    _faceActive = active;
+
+    if (active) {
+
+        [self scheduleNextBlink];
+
+        CABasicAnimation *leftGaze =
+            [CABasicAnimation animationWithKeyPath:
+                @"transform.translation.x"];
+
+        leftGaze.fromValue = @(-0.65);
+        leftGaze.toValue = @(0.65);
+        leftGaze.duration = 2.8;
+        leftGaze.autoreverses = YES;
+        leftGaze.repeatCount = HUGE_VALF;
+
+        leftGaze.timingFunction =
+            [CAMediaTimingFunction functionWithName:
+                kCAMediaTimingFunctionEaseInEaseOut];
+
+        CABasicAnimation *rightGaze =
+            [leftGaze copy];
+
+        [_leftEye addAnimation:leftGaze
+                        forKey:@"azra.eye.gaze"];
+
+        [_rightEye addAnimation:rightGaze
+                         forKey:@"azra.eye.gaze"];
+
+    } else {
+
+        [_blinkTimer invalidate];
+        _blinkTimer = nil;
+
+        [_leftEye removeAllAnimations];
+        [_rightEye removeAllAnimations];
+
+        _leftEye.transform = CATransform3DIdentity;
+        _rightEye.transform = CATransform3DIdentity;
+    }
+}
+
+// =====================================
+// Natural Random Blinking
+// =====================================
+
+- (void)scheduleNextBlink {
+
+    if (!_faceActive) return;
+
+    [_blinkTimer invalidate];
+    _blinkTimer = nil;
+
+    NSTimeInterval interval =
+        3.5 + (arc4random_uniform(31) / 10.0);
+
+    _blinkTimer =
+        [NSTimer scheduledTimerWithTimeInterval:interval
+                                         target:self
+                                       selector:@selector(blink)
+                                       userInfo:nil
+                                        repeats:NO];
+}
+
+- (void)blink {
+
+    if (!_faceActive) return;
+
+    CAKeyframeAnimation *blink =
+        [CAKeyframeAnimation animationWithKeyPath:
+            @"transform.scale.y"];
+
+    blink.values = @[
+        @1.0,
+        @0.08,
+        @1.0
+    ];
+
+    blink.keyTimes = @[
+        @0.0,
+        @0.5,
+        @1.0
+    ];
+
+    blink.duration = 0.22;
+
+    blink.timingFunction =
+        [CAMediaTimingFunction functionWithName:
+            kCAMediaTimingFunctionEaseInEaseOut];
+
+    [_leftEye addAnimation:blink
+                    forKey:@"azra.eye.blink"];
+
+    [_rightEye addAnimation:blink
+                     forKey:@"azra.eye.blink"];
+
+    [self scheduleNextBlink];
+}
+
+- (void)dealloc {
+
+    [_blinkTimer invalidate];
+    _blinkTimer = nil;
+}
+
+// =====================================
+// Face Drawing
+// =====================================
 
 - (void)drawRect:(CGRect)rect {
 
     CGContextRef context = UIGraphicsGetCurrentContext();
     if (!context) return;
 
-    CGFloat size = MIN(rect.size.width, rect.size.height);
+    CGFloat size = MIN(
+        rect.size.width,
+        rect.size.height
+    );
 
     CGPoint center = CGPointMake(
         rect.size.width / 2.0,
@@ -280,40 +496,6 @@ static void AZRAUpdateThermalState(void);
             radius * 2.0
         )
     );
-
-    // Eyes
-    CGFloat eyeY = center.y - radius * 0.28;
-    CGFloat eyeOffset = radius * 0.38;
-
-    CGContextSetLineWidth(context, 2.0);
-
-    CGContextMoveToPoint(
-        context,
-        center.x - eyeOffset,
-        eyeY - 1.0
-    );
-
-    CGContextAddLineToPoint(
-        context,
-        center.x - eyeOffset,
-        eyeY + 1.0
-    );
-
-    CGContextStrokePath(context);
-
-    CGContextMoveToPoint(
-        context,
-        center.x + eyeOffset,
-        eyeY - 1.0
-    );
-
-    CGContextAddLineToPoint(
-        context,
-        center.x + eyeOffset,
-        eyeY + 1.0
-    );
-
-    CGContextStrokePath(context);
 
     // Smile
     CGContextSetLineWidth(context, 1.8);
@@ -484,7 +666,7 @@ static void AZRAUpdateThermalState(void);
 
 // =====================================
 // Natural Dynamic Equalizer - 4 Bars
-// Center-based symmetric movement
+// Slower Motion
 // =====================================
 
 @interface AZRAEqualizerView : UIView
@@ -523,11 +705,12 @@ static void AZRAUpdateThermalState(void);
             ]
         ];
 
+        // Approximately 30% slower than previous version.
         NSArray *durations = @[
-            @0.92,
-            @1.13,
-            @0.84,
-            @1.04
+            @1.20,
+            @1.47,
+            @1.09,
+            @1.35
         ];
 
         NSArray *delays = @[
@@ -1042,6 +1225,10 @@ static void AZRAUpdateMusic(void) {
     BOOL playing = AZRAIsMusicPlaying();
 
     azraIsPlaying = playing;
+
+    // Activate face animations only in idle mode.
+    [(AZRAIdleFaceView *)azraIdleFace
+        setFaceActive:!playing];
 
     if (playing) {
 
