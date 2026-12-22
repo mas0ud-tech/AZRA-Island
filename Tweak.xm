@@ -810,145 +810,131 @@ static void AZRAUpdateBatteryTemperature(void);
 // =====================================
 
 @interface AZRASpiderFigure : UIView
-@property(nonatomic, strong) CAShapeLayer *leftArm;
-@property(nonatomic, strong) CAShapeLayer *rightArm;
-@property(nonatomic, strong) CAShapeLayer *leftLeg;
-@property(nonatomic, strong) CAShapeLayer *rightLeg;
+@property(nonatomic, strong) CALayer *leftArmPivot;
+@property(nonatomic, strong) CALayer *rightArmPivot;
+@property(nonatomic, strong) CALayer *leftLegPivot;
+@property(nonatomic, strong) CALayer *rightLegPivot;
 - (void)startLimbMotion;
 - (void)stopLimbMotion;
 @end
 
 @implementation AZRASpiderFigure
 
-- (CAShapeLayer *)limbLayerWithPath:(UIBezierPath *)path {
+- (CAShapeLayer *)shapeLayerWithPath:(UIBezierPath *)path {
     CAShapeLayer *shape = [CAShapeLayer layer];
     shape.frame = self.bounds;
     shape.path = path.CGPath;
-    shape.fillColor = UIColor.clearColor.CGColor;
-    shape.strokeColor = UIColor.blackColor.CGColor;
-    shape.lineWidth = 1.65;
-    shape.lineCap = kCALineCapRound;
+    shape.fillColor = UIColor.blackColor.CGColor;
+    shape.strokeColor = UIColor.clearColor.CGColor;
     shape.lineJoin = kCALineJoinRound;
     return shape;
+}
+
+- (CALayer *)limbPivotAt:(CGPoint)pivot path:(UIBezierPath *)path {
+    CALayer *pivotLayer = [CALayer layer];
+    pivotLayer.bounds = self.bounds;
+    pivotLayer.position = pivot;
+    pivotLayer.anchorPoint = CGPointMake(pivot.x / 24.0, pivot.y / 30.0);
+    pivotLayer.backgroundColor = UIColor.clearColor.CGColor;
+    CAShapeLayer *shape = [self shapeLayerWithPath:path];
+    [pivotLayer addSublayer:shape];
+    return pivotLayer;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (!self) return nil;
-
     self.backgroundColor = UIColor.clearColor;
     self.opaque = NO;
     self.userInteractionEnabled = NO;
 
-    // Four elegant, tapered-looking limbs. Their separate layers allow
-    // restrained joint movement without turning the figure into a cartoon.
-    UIBezierPath *leftArmPath = [UIBezierPath bezierPath];
-    [leftArmPath moveToPoint:CGPointMake(7.0, 9.0)];
-    [leftArmPath addCurveToPoint:CGPointMake(1.0, 5.0)
-                   controlPoint1:CGPointMake(4.5, 7.0)
-                   controlPoint2:CGPointMake(2.5, 3.8)];
+    // Solid, tapered arms and legs: no stick-figure outlines.
+    UIBezierPath *leftArm = [UIBezierPath bezierPath];
+    [leftArm moveToPoint:CGPointMake(9.0, 10.0)];
+    [leftArm addCurveToPoint:CGPointMake(1.0, 4.0) controlPoint1:CGPointMake(5.5, 8.0) controlPoint2:CGPointMake(3.0, 3.0)];
+    [leftArm addQuadCurveToPoint:CGPointMake(0.0, 5.7) controlPoint:CGPointMake(0.0, 5.0)];
+    [leftArm addCurveToPoint:CGPointMake(8.7, 12.0) controlPoint1:CGPointMake(3.4, 7.5) controlPoint2:CGPointMake(6.4, 10.7)];
+    [leftArm closePath];
 
-    UIBezierPath *rightArmPath = [UIBezierPath bezierPath];
-    [rightArmPath moveToPoint:CGPointMake(11.0, 9.0)];
-    [rightArmPath addCurveToPoint:CGPointMake(17.0, 5.0)
-                     controlPoint1:CGPointMake(13.5, 7.0)
-                     controlPoint2:CGPointMake(15.5, 3.8)];
+    UIBezierPath *rightArm = [UIBezierPath bezierPath];
+    [rightArm moveToPoint:CGPointMake(15.0, 10.0)];
+    [rightArm addCurveToPoint:CGPointMake(23.0, 4.0) controlPoint1:CGPointMake(18.5, 8.0) controlPoint2:CGPointMake(21.0, 3.0)];
+    [rightArm addQuadCurveToPoint:CGPointMake(24.0, 5.7) controlPoint:CGPointMake(24.0, 5.0)];
+    [rightArm addCurveToPoint:CGPointMake(15.3, 12.0) controlPoint1:CGPointMake(20.6, 7.5) controlPoint2:CGPointMake(17.6, 10.7)];
+    [rightArm closePath];
 
-    UIBezierPath *leftLegPath = [UIBezierPath bezierPath];
-    [leftLegPath moveToPoint:CGPointMake(8.0, 15.0)];
-    [leftLegPath addCurveToPoint:CGPointMake(3.0, 22.0)
-                   controlPoint1:CGPointMake(6.5, 18.0)
-                   controlPoint2:CGPointMake(4.0, 18.5)];
+    UIBezierPath *leftLeg = [UIBezierPath bezierPath];
+    [leftLeg moveToPoint:CGPointMake(9.2, 18.0)];
+    [leftLeg addCurveToPoint:CGPointMake(4.0, 29.0) controlPoint1:CGPointMake(8.0, 21.0) controlPoint2:CGPointMake(3.5, 25.0)];
+    [leftLeg addQuadCurveToPoint:CGPointMake(2.2, 28.0) controlPoint:CGPointMake(2.0, 29.0)];
+    [leftLeg addCurveToPoint:CGPointMake(7.5, 16.8) controlPoint1:CGPointMake(4.0, 23.0) controlPoint2:CGPointMake(6.0, 19.0)];
+    [leftLeg closePath];
 
-    UIBezierPath *rightLegPath = [UIBezierPath bezierPath];
-    [rightLegPath moveToPoint:CGPointMake(10.0, 15.0)];
-    [rightLegPath addCurveToPoint:CGPointMake(15.0, 22.0)
-                    controlPoint1:CGPointMake(11.5, 18.0)
-                    controlPoint2:CGPointMake(14.0, 18.5)];
+    UIBezierPath *rightLeg = [UIBezierPath bezierPath];
+    [rightLeg moveToPoint:CGPointMake(14.8, 18.0)];
+    [rightLeg addCurveToPoint:CGPointMake(20.0, 29.0) controlPoint1:CGPointMake(16.0, 21.0) controlPoint2:CGPointMake(20.5, 25.0)];
+    [rightLeg addQuadCurveToPoint:CGPointMake(21.8, 28.0) controlPoint:CGPointMake(22.0, 29.0)];
+    [rightLeg addCurveToPoint:CGPointMake(16.5, 16.8) controlPoint1:CGPointMake(20.0, 23.0) controlPoint2:CGPointMake(18.0, 19.0)];
+    [rightLeg closePath];
 
-    _leftArm = [self limbLayerWithPath:leftArmPath];
-    _rightArm = [self limbLayerWithPath:rightArmPath];
-    _leftLeg = [self limbLayerWithPath:leftLegPath];
-    _rightLeg = [self limbLayerWithPath:rightLegPath];
+    _leftArmPivot = [self limbPivotAt:CGPointMake(9.0, 10.0) path:leftArm];
+    _rightArmPivot = [self limbPivotAt:CGPointMake(15.0, 10.0) path:rightArm];
+    _leftLegPivot = [self limbPivotAt:CGPointMake(9.2, 18.0) path:leftLeg];
+    _rightLegPivot = [self limbPivotAt:CGPointMake(14.8, 18.0) path:rightLeg];
+    [self.layer addSublayer:_leftLegPivot];
+    [self.layer addSublayer:_rightLegPivot];
+    [self.layer addSublayer:_leftArmPivot];
+    [self.layer addSublayer:_rightArmPivot];
 
-    _leftArm.anchorPoint = CGPointMake(7.0 / 18.0, 9.0 / 23.0);
-    _leftArm.position = CGPointMake(7.0, 9.0);
-    _rightArm.anchorPoint = CGPointMake(11.0 / 18.0, 9.0 / 23.0);
-    _rightArm.position = CGPointMake(11.0, 9.0);
-    _leftLeg.anchorPoint = CGPointMake(8.0 / 18.0, 15.0 / 23.0);
-    _leftLeg.position = CGPointMake(8.0, 15.0);
-    _rightLeg.anchorPoint = CGPointMake(10.0 / 18.0, 15.0 / 23.0);
-    _rightLeg.position = CGPointMake(10.0, 15.0);
+    CAShapeLayer *body = [CAShapeLayer layer];
+    UIBezierPath *torso = [UIBezierPath bezierPath];
+    [torso moveToPoint:CGPointMake(8.4, 8.2)];
+    [torso addQuadCurveToPoint:CGPointMake(15.6, 8.2) controlPoint:CGPointMake(12.0, 7.1)];
+    [torso addCurveToPoint:CGPointMake(14.4, 20.0) controlPoint1:CGPointMake(16.2, 12.0) controlPoint2:CGPointMake(15.4, 17.0)];
+    [torso addQuadCurveToPoint:CGPointMake(12.0, 21.0) controlPoint:CGPointMake(13.0, 21.0)];
+    [torso addQuadCurveToPoint:CGPointMake(9.6, 20.0) controlPoint:CGPointMake(11.0, 21.0)];
+    [torso addCurveToPoint:CGPointMake(8.4, 8.2) controlPoint1:CGPointMake(8.6, 17.0) controlPoint2:CGPointMake(7.8, 12.0)];
+    [torso closePath];
+    body.path = torso.CGPath;
+    body.fillColor = UIColor.blackColor.CGColor;
+    [self.layer addSublayer:body];
 
-    [self.layer addSublayer:_leftArm];
-    [self.layer addSublayer:_rightArm];
-    [self.layer addSublayer:_leftLeg];
-    [self.layer addSublayer:_rightLeg];
-
-    // Compact torso with a narrow waist.
-    CAShapeLayer *torso = [CAShapeLayer layer];
-    UIBezierPath *torsoPath = [UIBezierPath bezierPath];
-    [torsoPath moveToPoint:CGPointMake(7.1, 7.1)];
-    [torsoPath addCurveToPoint:CGPointMake(8.0, 16.0)
-                 controlPoint1:CGPointMake(6.8, 10.0)
-                 controlPoint2:CGPointMake(7.1, 13.7)];
-    [torsoPath addQuadCurveToPoint:CGPointMake(10.0, 16.0)
-                     controlPoint:CGPointMake(9.0, 16.8)];
-    [torsoPath addCurveToPoint:CGPointMake(10.9, 7.1)
-                 controlPoint1:CGPointMake(10.9, 13.7)
-                 controlPoint2:CGPointMake(11.2, 10.0)];
-    [torsoPath closePath];
-    torso.path = torsoPath.CGPath;
-    torso.fillColor = UIColor.blackColor.CGColor;
-    [self.layer addSublayer:torso];
-
-    // Mask-shaped head: rounded crown and a subtle tapered jaw.
-    CAShapeLayer *head = [CAShapeLayer layer];
-    UIBezierPath *headPath = [UIBezierPath bezierPath];
-    [headPath moveToPoint:CGPointMake(9.0, 0.6)];
-    [headPath addCurveToPoint:CGPointMake(13.0, 4.0)
-                controlPoint1:CGPointMake(12.8, 0.5)
-                controlPoint2:CGPointMake(13.5, 2.8)];
-    [headPath addQuadCurveToPoint:CGPointMake(9.0, 7.4)
-                    controlPoint:CGPointMake(12.5, 7.1)];
-    [headPath addQuadCurveToPoint:CGPointMake(5.0, 4.0)
-                    controlPoint:CGPointMake(5.5, 7.1)];
-    [headPath addCurveToPoint:CGPointMake(9.0, 0.6)
-                controlPoint1:CGPointMake(4.5, 2.8)
-                controlPoint2:CGPointMake(5.2, 0.5)];
-    [headPath closePath];
-    head.path = headPath.CGPath;
-    head.fillColor = UIColor.blackColor.CGColor;
-    [self.layer addSublayer:head];
-
+    CAShapeLayer *mask = [CAShapeLayer layer];
+    UIBezierPath *head = [UIBezierPath bezierPath];
+    [head moveToPoint:CGPointMake(12.0, 0.4)];
+    [head addCurveToPoint:CGPointMake(16.2, 4.1) controlPoint1:CGPointMake(15.8, 0.3) controlPoint2:CGPointMake(16.8, 2.0)];
+    [head addQuadCurveToPoint:CGPointMake(12.0, 8.2) controlPoint:CGPointMake(15.8, 7.5)];
+    [head addQuadCurveToPoint:CGPointMake(7.8, 4.1) controlPoint:CGPointMake(8.2, 7.5)];
+    [head addCurveToPoint:CGPointMake(12.0, 0.4) controlPoint1:CGPointMake(7.2, 2.0) controlPoint2:CGPointMake(8.2, 0.3)];
+    [head closePath];
+    mask.path = head.CGPath;
+    mask.fillColor = UIColor.blackColor.CGColor;
+    [self.layer addSublayer:mask];
     return self;
 }
 
-- (void)startLimbMotion {
-    NSArray *layers = @[_leftArm, _rightArm, _leftLeg, _rightLeg];
-    NSArray *angles = @[@(-0.34), @(0.34), @(0.22), @(-0.22)];
-    NSArray *durations = @[@0.42, @0.46, @0.55, @0.51];
+- (void)animatePivot:(CALayer *)layer angle:(CGFloat)angle duration:(CGFloat)duration key:(NSString *)key {
+    CAKeyframeAnimation *animation = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
+    animation.values = @[@0.0, @(angle), @(-angle * 0.45), @0.0];
+    animation.keyTimes = @[@0.0, @0.36, @0.72, @1.0];
+    animation.duration = duration;
+    animation.repeatCount = HUGE_VALF;
+    animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [layer addAnimation:animation forKey:key];
+}
 
-    for (NSUInteger i = 0; i < layers.count; i++) {
-        CALayer *limb = layers[i];
-        CAKeyframeAnimation *motion =
-            [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
-        CGFloat angle = [angles[i] doubleValue];
-        motion.values = @[@0.0, @(angle), @(-angle * 0.55), @0.0];
-        motion.keyTimes = @[@0.0, @0.34, @0.68, @1.0];
-        motion.duration = [durations[i] doubleValue];
-        motion.repeatCount = HUGE_VALF;
-        motion.timingFunction =
-            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-        [limb addAnimation:motion forKey:@"azra.spider.limb"];
-    }
+- (void)startLimbMotion {
+    [self animatePivot:_leftArmPivot angle:-0.48 duration:0.46 key:@"azra.spider.arm.left"];
+    [self animatePivot:_rightArmPivot angle:0.48 duration:0.50 key:@"azra.spider.arm.right"];
+    [self animatePivot:_leftLegPivot angle:0.34 duration:0.58 key:@"azra.spider.leg.left"];
+    [self animatePivot:_rightLegPivot angle:-0.34 duration:0.54 key:@"azra.spider.leg.right"];
 }
 
 - (void)stopLimbMotion {
-    [_leftArm removeAnimationForKey:@"azra.spider.limb"];
-    [_rightArm removeAnimationForKey:@"azra.spider.limb"];
-    [_leftLeg removeAnimationForKey:@"azra.spider.limb"];
-    [_rightLeg removeAnimationForKey:@"azra.spider.limb"];
+    [_leftArmPivot removeAllAnimations];
+    [_rightArmPivot removeAllAnimations];
+    [_leftLegPivot removeAllAnimations];
+    [_rightLegPivot removeAllAnimations];
 }
 
 @end
@@ -1918,6 +1904,11 @@ static void AZRAPlaySpiderAnimation(void) {
 
 @implementation AZRAIslandController
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self layoutSpider];
+}
+
 - (void)setupSpider {
     if (azraSpiderContainer) return;
 
@@ -1934,7 +1925,7 @@ static void AZRAPlaySpiderAnimation(void) {
     azraSpiderWeb.lineCap = kCALineCapRound;
     [azraSpiderContainer.layer addSublayer:azraSpiderWeb];
 
-    azraSpiderFigure = [[AZRASpiderFigure alloc] initWithFrame:CGRectMake(3.0, 22.0, 18.0, 23.0)];
+    azraSpiderFigure = [[AZRASpiderFigure alloc] initWithFrame:CGRectMake(0.0, 25.0, 24.0, 30.0)];
     azraSpiderFigure.alpha = 0.0;
     [azraSpiderContainer addSubview:azraSpiderFigure];
 
@@ -1951,14 +1942,14 @@ static void AZRAPlaySpiderAnimation(void) {
     azraSpiderContainer.frame =
         CGRectMake(CGRectGetMidX(capsuleFrame) - 12.0,
                    CGRectGetMaxY(capsuleFrame) - 1.0,
-                   24.0, 54.0);
+                   24.0, 58.0);
 
     azraSpiderWeb.frame = azraSpiderContainer.bounds;
     UIBezierPath *webPath = [UIBezierPath bezierPath];
     [webPath moveToPoint:CGPointMake(12.0, 0.0)];
-    [webPath addLineToPoint:CGPointMake(12.0, 24.0)];
+    [webPath addLineToPoint:CGPointMake(12.0, 27.0)];
     azraSpiderWeb.path = webPath.CGPath;
-    azraSpiderFigure.frame = CGRectMake(3.0, 22.0, 18.0, 23.0);
+    azraSpiderFigure.frame = CGRectMake(0.0, 25.0, 24.0, 30.0);
     [self.view bringSubviewToFront:azraCapsule];
 }
 
@@ -2062,8 +2053,8 @@ static void AZRAPlaySpiderAnimation(void) {
     [azraCapsule addSubview:azraPlayerIcon];
     [azraCapsule addSubview:azraEqualizer];
 
-    [self setupSpider];
     [self.view addSubview:azraCapsule];
+    [self setupSpider];
     [self.view bringSubviewToFront:azraCapsule];
     [self layoutSpider];
 
