@@ -2,11 +2,12 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <CoreFoundation/CoreFoundation.h>
-#import <objc/message.h>
-#import <QuartzCore/QuartzCore.h>
 #import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
+#import <objc/message.h>
 #import <math.h>
 #import <dlfcn.h>
+#import <IOKit/IOKitLib.h>
 
 // =====================================
 // Global Objects
@@ -29,6 +30,7 @@ static BOOL azraIsSpotify = NO;
 
 static NSTimer *azraMusicTimer;
 static NSTimer *azraClockTimer;
+static NSTimer *azraBatteryTimer;
 
 static CGFloat azraWidth = 180.0;
 static CGFloat azraHeight = 38.0;
@@ -41,9 +43,10 @@ static NSString * const kAZRASuite = @"com.azra.island";
 static CFStringRef const kAZRAPreferencesChanged =
     CFSTR("com.azra.island/preferences.changed");
 
-// MediaRemote cache
 static NSDictionary *azraNowPlayingInfo;
 static NSUInteger azraMediaRequestToken = 0;
+
+static UIColor *azraLastBatteryColor;
 
 typedef void (*AZRAMediaRemoteGetInfoFunction)(
     dispatch_queue_t,
@@ -54,7 +57,7 @@ static void AZRAUpdateMusic(void);
 static void AZRAUpdateLayout(BOOL animated);
 static void AZRARequestNowPlayingInfo(void);
 static NSDictionary *AZRAGetMusicInfo(void);
-static void AZRAUpdateThermalState(void);
+static void AZRAUpdateBatteryTemperature(void);
 
 // =====================================
 // Analog Clock
@@ -180,7 +183,7 @@ static void AZRAUpdateThermalState(void);
 @end
 
 // =====================================
-// Thermal Reactive Living Idle Face
+// Battery Reactive Living Idle Face
 // =====================================
 
 @interface AZRAIdleFaceView : UIView
@@ -286,19 +289,8 @@ static void AZRAUpdateThermalState(void);
 
     CGFloat eyeHeight = 3.0;
 
-    _leftEye.bounds = CGRectMake(
-        0,
-        0,
-        2.0,
-        eyeHeight
-    );
-
-    _rightEye.bounds = CGRectMake(
-        0,
-        0,
-        2.0,
-        eyeHeight
-    );
+    _leftEye.bounds = CGRectMake(0, 0, 2.0, eyeHeight);
+    _rightEye.bounds = CGRectMake(0, 0, 2.0, eyeHeight);
 
     _leftEye.position = CGPointMake(
         centerX - eyeOffset,
@@ -333,7 +325,6 @@ static void AZRAUpdateThermalState(void);
 
 - (void)setFaceActive:(BOOL)active {
 
-    // Prevent resetting the blink timer every music refresh.
     if (_faceActive == active) return;
 
     _faceActive = active;
@@ -356,8 +347,7 @@ static void AZRAUpdateThermalState(void);
             [CAMediaTimingFunction functionWithName:
                 kCAMediaTimingFunctionEaseInEaseOut];
 
-        CABasicAnimation *rightGaze =
-            [leftGaze copy];
+        CABasicAnimation *rightGaze = [leftGaze copy];
 
         [_leftEye addAnimation:leftGaze
                         forKey:@"azra.eye.gaze"];
@@ -486,7 +476,6 @@ static void AZRAUpdateThermalState(void);
     CGContextSetLineWidth(context, 1.7);
     CGContextSetLineCap(context, kCGLineCapRound);
 
-    // Face outline
     CGContextStrokeEllipseInRect(
         context,
         CGRectMake(
@@ -497,7 +486,6 @@ static void AZRAUpdateThermalState(void);
         )
     );
 
-    // Smile
     CGContextSetLineWidth(context, 1.8);
 
     CGContextMoveToPoint(
@@ -666,7 +654,6 @@ static void AZRAUpdateThermalState(void);
 
 // =====================================
 // Natural Dynamic Equalizer - 4 Bars
-// Slower Motion
 // =====================================
 
 @interface AZRAEqualizerView : UIView
@@ -705,7 +692,6 @@ static void AZRAUpdateThermalState(void);
             ]
         ];
 
-        // Approximately 30% slower than previous version.
         NSArray *durations = @[
             @1.20,
             @1.47,
@@ -728,7 +714,6 @@ static void AZRAUpdateThermalState(void);
                 [UIColor colorWithWhite:1.0 alpha:0.95].CGColor;
 
             bar.cornerRadius = 1.0;
-
             bar.anchorPoint = CGPointMake(0.5, 0.5);
 
             bar.transform =
@@ -912,67 +897,218 @@ static void AZRALoadPreferences(void) {
 }
 
 // =====================================
-// Thermal State Monitor
+// Battery Temperature Monitor
+// AppleSmartBattery / IOKit
 // =====================================
 
-static UIColor *AZRAColorForThermalState(
-    NSProcessInfoThermalState state
-) {
+typedef CFMutableDictionaryRef (*AZRAIOServiceMatchingFunc)(
+    const char *
+);
 
-    switch (state) {
+typedef io_service_t (*AZRAIOServiceGetMatchingServiceFunc)(
+    mach_port_t,
+    CFDictionaryRef
+);
 
-        case NSProcessInfoThermalStateNominal:
+typedef kern_return_t (*AZRAIORegistryCreatePropertiesFunc)(
+    io_registry_entry_t,
+    CFMutableDictionaryRef *,
+    CFAllocatorRef,
+    IOOptionBits
+);
 
-            return [UIColor colorWithRed:0.25
-                                   green:1.0
-                                    blue:0.48
-                                   alpha:1.0];
+typedef kern_return_t (*AZRAIOObjectReleaseFunc)(
+    io_object_t
+);
 
-        case NSProcessInfoThermalStateFair:
+static BOOL AZRAReadBatteryTemperature(CGFloat *temperature) {
 
-            return [UIColor colorWithRed:1.0
-                                   green:0.88
-                                    blue:0.20
-                                   alpha:1.0];
+    static void *ioKitHandle = NULL;
 
-        case NSProcessInfoThermalStateSerious:
+    static AZRAIOServiceMatchingFunc serviceMatching = NULL;
+    static AZRAIOServiceGetMatchingServiceFunc getMatchingService = NULL;
+    static AZRAIORegistryCreatePropertiesFunc createProperties = NULL;
+    static AZRAIOObjectReleaseFunc objectRelease = NULL;
 
-            return [UIColor colorWithRed:1.0
-                                   green:0.43
-                                    blue:0.12
-                                   alpha:1.0];
+    static dispatch_once_t onceToken;
 
-        case NSProcessInfoThermalStateCritical:
+    dispatch_once(&onceToken, ^{
 
-            return [UIColor colorWithRed:1.0
-                                   green:0.12
-                                    blue:0.16
-                                   alpha:1.0];
+        ioKitHandle = dlopen(
+            "/System/Library/Frameworks/IOKit.framework/IOKit",
+            RTLD_LAZY
+        );
+
+        if (!ioKitHandle) return;
+
+        serviceMatching =
+            (AZRAIOServiceMatchingFunc)dlsym(
+                ioKitHandle,
+                "IOServiceMatching"
+            );
+
+        getMatchingService =
+            (AZRAIOServiceGetMatchingServiceFunc)dlsym(
+                ioKitHandle,
+                "IOServiceGetMatchingService"
+            );
+
+        createProperties =
+            (AZRAIORegistryCreatePropertiesFunc)dlsym(
+                ioKitHandle,
+                "IORegistryEntryCreateCFProperties"
+            );
+
+        objectRelease =
+            (AZRAIOObjectReleaseFunc)dlsym(
+                ioKitHandle,
+                "IOObjectRelease"
+            );
+    });
+
+    if (!serviceMatching ||
+        !getMatchingService ||
+        !createProperties ||
+        !objectRelease) {
+
+        return NO;
     }
 
-    return [UIColor colorWithRed:0.25
-                           green:1.0
-                            blue:0.48
+    CFMutableDictionaryRef matching =
+        serviceMatching("AppleSmartBattery");
+
+    if (!matching) return NO;
+
+    io_service_t service =
+        getMatchingService(0, matching);
+
+    if (!service) return NO;
+
+    CFMutableDictionaryRef properties = NULL;
+
+    kern_return_t result =
+        createProperties(
+            service,
+            &properties,
+            kCFAllocatorDefault,
+            0
+        );
+
+    objectRelease(service);
+
+    if (result != KERN_SUCCESS || !properties) {
+        return NO;
+    }
+
+    CFTypeRef temperatureValue =
+        CFDictionaryGetValue(
+            properties,
+            CFSTR("Temperature")
+        );
+
+    CGFloat batteryTemperature = NAN;
+
+    if (temperatureValue &&
+        CFGetTypeID(temperatureValue) == CFNumberGetTypeID()) {
+
+        double raw = 0.0;
+
+        if (CFNumberGetValue(
+            (CFNumberRef)temperatureValue,
+            kCFNumberDoubleType,
+            &raw
+        )) {
+
+            // Expected format: 0.1 Kelvin.
+            if (isfinite(raw) &&
+                raw >= 2000.0 &&
+                raw <= 4000.0) {
+
+                batteryTemperature =
+                    (raw / 10.0) - 273.15;
+            }
+        }
+    }
+
+    CFRelease(properties);
+
+    if (!isfinite(batteryTemperature) ||
+        batteryTemperature < 0.0 ||
+        batteryTemperature > 80.0) {
+
+        return NO;
+    }
+
+    if (temperature) {
+        *temperature = batteryTemperature;
+    }
+
+    return YES;
+}
+
+// =====================================
+// Battery Temperature Colors
+// =====================================
+
+static UIColor *AZRAColorForBatteryTemperature(
+    CGFloat temperature
+) {
+
+    // Below 37°C: Green
+    if (temperature < 37.0) {
+
+        return [UIColor colorWithRed:0.25
+                               green:1.0
+                                blue:0.48
+                               alpha:1.0];
+    }
+
+    // 37°C to below 42°C: Orange
+    if (temperature < 42.0) {
+
+        return [UIColor colorWithRed:1.0
+                               green:0.43
+                                blue:0.12
+                               alpha:1.0];
+    }
+
+    // 42°C and above: Red
+    return [UIColor colorWithRed:1.0
+                           green:0.12
+                            blue:0.16
                            alpha:1.0];
 }
 
-static void AZRAUpdateThermalState(void) {
+// =====================================
+// Update Battery Temperature Color
+// =====================================
+
+static void AZRAUpdateBatteryTemperature(void) {
 
     if (!azraIdleFace) return;
 
-    if (@available(iOS 11.0, *)) {
+    CGFloat temperature = NAN;
 
-        NSProcessInfoThermalState state =
-            NSProcessInfo.processInfo.thermalState;
-
-        UIColor *color =
-            AZRAColorForThermalState(state);
-
-        AZRAIdleFaceView *face =
-            (AZRAIdleFaceView *)azraIdleFace;
-
-        [face setThermalColor:color];
+    if (!AZRAReadBatteryTemperature(&temperature)) {
+        // Preserve the last valid color.
+        return;
     }
+
+    UIColor *color =
+        AZRAColorForBatteryTemperature(temperature);
+
+    if (!color) return;
+
+    if ([azraLastBatteryColor isEqual:color]) {
+        return;
+    }
+
+    azraLastBatteryColor = color;
+
+    AZRAIdleFaceView *face =
+        (AZRAIdleFaceView *)azraIdleFace;
+
+    [face setThermalColor:color];
 }
 
 // =====================================
@@ -1226,7 +1362,6 @@ static void AZRAUpdateMusic(void) {
 
     azraIsPlaying = playing;
 
-    // Activate face animations only in idle mode.
     [(AZRAIdleFaceView *)azraIdleFace
         setFaceActive:!playing];
 
@@ -1536,8 +1671,8 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraIdleFace.backgroundColor = UIColor.clearColor;
     azraIdleFace.userInteractionEnabled = NO;
 
-    // Initial thermal color
-    AZRAUpdateThermalState();
+    // Initial battery temperature color
+    AZRAUpdateBatteryTemperature();
 
     CABasicAnimation *faceAnimation =
         [CABasicAnimation
@@ -1602,15 +1737,6 @@ static void AZRAUpdateLayout(BOOL animated) {
                    name:UIApplicationDidBecomeActiveNotification
                  object:nil];
 
-    // Thermal state notification
-    if (@available(iOS 11.0, *)) {
-
-        [center addObserver:self
-                   selector:@selector(thermalStateChanged:)
-                       name:NSProcessInfoThermalStateDidChangeNotification
-                     object:nil];
-    }
-
     azraMusicTimer =
         [NSTimer timerWithTimeInterval:1.0
                                 target:self
@@ -1625,6 +1751,13 @@ static void AZRAUpdateLayout(BOOL animated) {
                               userInfo:nil
                                repeats:YES];
 
+    azraBatteryTimer =
+        [NSTimer timerWithTimeInterval:10.0
+                                target:self
+                              selector:@selector(refreshBatteryTemperature:)
+                              userInfo:nil
+                               repeats:YES];
+
     [[NSRunLoop mainRunLoop]
         addTimer:azraMusicTimer
         forMode:NSRunLoopCommonModes];
@@ -1633,9 +1766,13 @@ static void AZRAUpdateLayout(BOOL animated) {
         addTimer:azraClockTimer
         forMode:NSRunLoopCommonModes];
 
+    [[NSRunLoop mainRunLoop]
+        addTimer:azraBatteryTimer
+        forMode:NSRunLoopCommonModes];
+
     AZRARequestNowPlayingInfo();
     AZRAUpdateMusic();
-    AZRAUpdateThermalState();
+    AZRAUpdateBatteryTemperature();
 }
 
 - (void)refreshMusic:(NSTimer *)timer {
@@ -1651,13 +1788,9 @@ static void AZRAUpdateLayout(BOOL animated) {
     }
 }
 
-- (void)thermalStateChanged:(NSNotification *)notification {
+- (void)refreshBatteryTemperature:(NSTimer *)timer {
 
-    dispatch_async(dispatch_get_main_queue(), ^{
-
-        AZRAUpdateThermalState();
-
-    });
+    AZRAUpdateBatteryTemperature();
 }
 
 - (void)screenChanged:(NSNotification *)notification {
@@ -1666,7 +1799,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
         AZRALoadPreferences();
         AZRAUpdateLayout(NO);
-        AZRAUpdateThermalState();
+        AZRAUpdateBatteryTemperature();
     });
 }
 
@@ -1681,9 +1814,11 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     [azraMusicTimer invalidate];
     [azraClockTimer invalidate];
+    [azraBatteryTimer invalidate];
 
     azraMusicTimer = nil;
     azraClockTimer = nil;
+    azraBatteryTimer = nil;
 
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
