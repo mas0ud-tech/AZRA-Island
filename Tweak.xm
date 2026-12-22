@@ -54,6 +54,7 @@ static void AZRAUpdateMusic(void);
 static void AZRAUpdateLayout(BOOL animated);
 static void AZRARequestNowPlayingInfo(void);
 static NSDictionary *AZRAGetMusicInfo(void);
+static void AZRAUpdateThermalState(void);
 
 // =====================================
 // Analog Clock
@@ -179,13 +180,57 @@ static NSDictionary *AZRAGetMusicInfo(void);
 @end
 
 // =====================================
-// Neon Idle Face
+// Thermal Reactive Neon Idle Face
 // =====================================
 
 @interface AZRAIdleFaceView : UIView
+
+@property(nonatomic, strong) UIColor *faceColor;
+
+- (void)setThermalColor:(UIColor *)color;
+
 @end
 
 @implementation AZRAIdleFaceView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+
+    self = [super initWithFrame:frame];
+
+    if (self) {
+
+        self.backgroundColor = UIColor.clearColor;
+        self.opaque = NO;
+        self.userInteractionEnabled = NO;
+
+        _faceColor =
+            [UIColor colorWithRed:0.25
+                            green:1.0
+                             blue:0.48
+                            alpha:1.0];
+    }
+
+    return self;
+}
+
+- (void)setThermalColor:(UIColor *)color {
+
+    if (!color) return;
+
+    if ([_faceColor isEqual:color]) return;
+
+    [UIView transitionWithView:self
+                      duration:1.0
+                       options:
+        UIViewAnimationOptionTransitionCrossDissolve |
+        UIViewAnimationOptionBeginFromCurrentState
+                    animations:^{
+
+        self.faceColor = color;
+        [self setNeedsDisplay];
+
+    } completion:nil];
+}
 
 - (void)drawRect:(CGRect)rect {
 
@@ -201,7 +246,8 @@ static NSDictionary *AZRAGetMusicInfo(void);
 
     CGFloat radius = size * 0.40;
 
-    UIColor *neonGreen =
+    UIColor *neonColor =
+        self.faceColor ?:
         [UIColor colorWithRed:0.25
                         green:1.0
                          blue:0.48
@@ -213,17 +259,18 @@ static NSDictionary *AZRAGetMusicInfo(void);
         context,
         CGSizeZero,
         4.0,
-        neonGreen.CGColor
+        neonColor.CGColor
     );
 
     CGContextSetStrokeColorWithColor(
         context,
-        neonGreen.CGColor
+        neonColor.CGColor
     );
 
     CGContextSetLineWidth(context, 1.7);
     CGContextSetLineCap(context, kCGLineCapRound);
 
+    // Face outline
     CGContextStrokeEllipseInRect(
         context,
         CGRectMake(
@@ -234,6 +281,7 @@ static NSDictionary *AZRAGetMusicInfo(void);
         )
     );
 
+    // Eyes
     CGFloat eyeY = center.y - radius * 0.28;
     CGFloat eyeOffset = radius * 0.38;
 
@@ -267,6 +315,7 @@ static NSDictionary *AZRAGetMusicInfo(void);
 
     CGContextStrokePath(context);
 
+    // Smile
     CGContextSetLineWidth(context, 1.8);
 
     CGContextMoveToPoint(
@@ -497,7 +546,6 @@ static NSDictionary *AZRAGetMusicInfo(void);
 
             bar.cornerRadius = 1.0;
 
-            // Scale from center, not from bottom
             bar.anchorPoint = CGPointMake(0.5, 0.5);
 
             bar.transform =
@@ -570,7 +618,6 @@ static NSDictionary *AZRAGetMusicInfo(void);
             barHeight
         );
 
-        // Position at the vertical center
         bar.position = CGPointMake(
             startX + i * (barWidth + spacing) + barWidth / 2.0,
             self.bounds.size.height / 2.0
@@ -678,6 +725,70 @@ static void AZRALoadPreferences(void) {
             azraWidth,
             MAX(1.0, bounds.size.width - 20.0)
         );
+    }
+}
+
+// =====================================
+// Thermal State Monitor
+// =====================================
+
+static UIColor *AZRAColorForThermalState(
+    NSProcessInfoThermalState state
+) {
+
+    switch (state) {
+
+        case NSProcessInfoThermalStateNominal:
+
+            return [UIColor colorWithRed:0.25
+                                   green:1.0
+                                    blue:0.48
+                                   alpha:1.0];
+
+        case NSProcessInfoThermalStateFair:
+
+            return [UIColor colorWithRed:1.0
+                                   green:0.88
+                                    blue:0.20
+                                   alpha:1.0];
+
+        case NSProcessInfoThermalStateSerious:
+
+            return [UIColor colorWithRed:1.0
+                                   green:0.43
+                                    blue:0.12
+                                   alpha:1.0];
+
+        case NSProcessInfoThermalStateCritical:
+
+            return [UIColor colorWithRed:1.0
+                                   green:0.12
+                                    blue:0.16
+                                   alpha:1.0];
+    }
+
+    return [UIColor colorWithRed:0.25
+                           green:1.0
+                            blue:0.48
+                           alpha:1.0];
+}
+
+static void AZRAUpdateThermalState(void) {
+
+    if (!azraIdleFace) return;
+
+    if (@available(iOS 11.0, *)) {
+
+        NSProcessInfoThermalState state =
+            NSProcessInfo.processInfo.thermalState;
+
+        UIColor *color =
+            AZRAColorForThermalState(state);
+
+        AZRAIdleFaceView *face =
+            (AZRAIdleFaceView *)azraIdleFace;
+
+        [face setThermalColor:color];
     }
 }
 
@@ -796,7 +907,6 @@ static NSDictionary *AZRAGetMusicInfo(void) {
         }
     }
 
-    // MediaRemote information takes priority
     if ([azraNowPlayingInfo isKindOfClass:[NSDictionary class]]) {
         [result addEntriesFromDictionary:azraNowPlayingInfo];
     }
@@ -1239,6 +1349,9 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraIdleFace.backgroundColor = UIColor.clearColor;
     azraIdleFace.userInteractionEnabled = NO;
 
+    // Initial thermal color
+    AZRAUpdateThermalState();
+
     CABasicAnimation *faceAnimation =
         [CABasicAnimation
             animationWithKeyPath:@"transform.translation.y"];
@@ -1302,6 +1415,15 @@ static void AZRAUpdateLayout(BOOL animated) {
                    name:UIApplicationDidBecomeActiveNotification
                  object:nil];
 
+    // Thermal state notification
+    if (@available(iOS 11.0, *)) {
+
+        [center addObserver:self
+                   selector:@selector(thermalStateChanged:)
+                       name:NSProcessInfoThermalStateDidChangeNotification
+                     object:nil];
+    }
+
     azraMusicTimer =
         [NSTimer timerWithTimeInterval:1.0
                                 target:self
@@ -1326,6 +1448,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     AZRARequestNowPlayingInfo();
     AZRAUpdateMusic();
+    AZRAUpdateThermalState();
 }
 
 - (void)refreshMusic:(NSTimer *)timer {
@@ -1341,12 +1464,22 @@ static void AZRAUpdateLayout(BOOL animated) {
     }
 }
 
+- (void)thermalStateChanged:(NSNotification *)notification {
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+
+        AZRAUpdateThermalState();
+
+    });
+}
+
 - (void)screenChanged:(NSNotification *)notification {
 
     dispatch_async(dispatch_get_main_queue(), ^{
 
         AZRALoadPreferences();
         AZRAUpdateLayout(NO);
+        AZRAUpdateThermalState();
     });
 }
 
