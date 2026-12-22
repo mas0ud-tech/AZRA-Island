@@ -806,136 +806,349 @@ static void AZRAUpdateBatteryTemperature(void);
 @end
 
 // =====================================
-// AZRA Minimal Spider Silhouette
+// AZRA Spider â€” traced reference silhouette
 // =====================================
 
+static CGPathRef AZRASpiderReferencePath(void) {
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGPathMoveToPoint(path, NULL, 11.707, 0.000);
+    CGPathAddLineToPoint(path, NULL, 11.707, 0.000);
+    CGPathAddLineToPoint(path, NULL, 11.854, 0.147);
+    CGPathAddLineToPoint(path, NULL, 11.854, 0.294);
+    CGPathAddLineToPoint(path, NULL, 11.561, 0.587);
+    CGPathAddLineToPoint(path, NULL, 11.268, 0.587);
+    CGPathAddLineToPoint(path, NULL, 10.829, 1.027);
+    CGPathAddLineToPoint(path, NULL, 10.829, 1.321);
+    CGPathAddLineToPoint(path, NULL, 10.683, 1.468);
+    CGPathAddLineToPoint(path, NULL, 10.683, 1.908);
+    CGPathAddLineToPoint(path, NULL, 10.537, 2.055);
+    CGPathAddLineToPoint(path, NULL, 10.537, 2.789);
+    CGPathAddLineToPoint(path, NULL, 10.390, 2.935);
+    CGPathAddLineToPoint(path, NULL, 10.390, 3.229);
+    CGPathAddLineToPoint(path, NULL, 9.659, 3.963);
+    CGPathAddLineToPoint(path, NULL, 9.659, 4.109);
+    CGPathAddLineToPoint(path, NULL, 9.220, 4.550);
+    CGPathAddLineToPoint(path, NULL, 9.220, 4.697);
+    CGPathAddLineToPoint(path, NULL, 9.073, 4.843);
+    CGPathAddLineToPoint(path, NULL, 8.927, 5.284);
+    CGPathAddLineToPoint(path, NULL, 8.488, 5.724);
+    CGPathAddLineToPoint(path, NULL, 8.488, 5.871);
+    CGPathAddLineToPoint(path, NULL, 8.049, 6.311);
+    CGPathAddLineToPoint(path, NULL, 7.902, 6.311);
+    CGPathAddLineToPoint(path, NULL, 6.878, 7.192);
+    CGPathAddLineToPoint(path, NULL, 6.732, 7.192);
+    CGPathAddLineToPoint(path, NULL, 6.585, 7.338);
+    CGPathAddLineToPoint(path, NULL, 6.439, 7.338);
+    CGPathAddLineToPoint(path, NULL, 6.293, 7.485);
+    CGPathAddLineToPoint(path, NULL, 6.146, 7.485);
+    CGPathAddLineToPoint(path, NULL, 6.000, 7.632);
+    CGPathAddLineToPoint(path, NULL, 5.854, 7.632);
+    CGPathAddLineToPoint(path, NULL, 5.122, 8.072);
+    CGPathAddLineToPoint(path, NULL, 4.829, 8.072);
+    CGPathAddLineToPoint(path, NULL, 4.683, 8.219);
+    CGPathAddLineToPoint(path, NULL, 4.390, 8.219);
+    CGPathAddLineToPoint(path, NULL, 4.244, 8.366);
+    CGPathAddLineToPoint(path, NULL, 4.098, 8.366);
+    CGPathAddLineToPoint(path, NULL, 3.951, 8.512);
+    CGPathAddLineToPoint(path, NULL, 3.805, 8.512);
+    CGPathAddLineToPoint(path, NULL, 3.073, 8.953);
+    CGPathAddLineToPoint(path, NULL, 2.341, 8.953);
+    CGPathAddLineToPoint(path, NULL, 2.195, 9.100);
+    CGPathAddLineToPoint(path, NULL, 1.610, 9.100);
+    CGPathAddLineToPoint(path, NULL, 1.463, 9.246);
+    CGPathAddLineToPoint(path, NULL, 1.171, 9.246);
+    CGPathAddLineToPoint(path, NULL, 0.293, 10.127);
+    CGPathAddLineToPoint(path, NULL, 0.293, 10.274);
+    CGPathAddLineToPoint(path, NULL, 0.146, 10.420);
+    CGPathAddLineToPoint(path, NULL, 0.146, 10.861);
+    CGPathAddLineToPoint(path, NULL, 0.000, 11.007);
+    CGPathAddLineToPoint(path, NULL, 0.000, 12.182);
+    CGPathAddLineToPoint(path, NULL, 0.146, 12.328);
+    CGPathAddLineToPoint(path, NULL, 0.146, 12.622);
+    CGPathAddLineToPoint(path, NULL, 0.293, 12.769);
+    CGPathAddLineToPoint(path, NULL, 0.293, 12.915);
+    CGPathAddLineToPoint(path, NULL, 0.878, 13.502);
+    CGPathAddLineToPoint(path, NULL, 1.024, 13.502);
+    CGPathAddLineToPoint(path, NULL, 1.463, 13.796);
+    CGPathAddLineToPoint(path, NULL, 1.756, 13.796);
+    CGPathAddLineToPoint(path, NULL, 1.902, 13.943);
+    CGPathAddLineToPoint(path, NULL, 2.927, 13.943);
+    CGPathAddLineToPoint(path, NULL, 3.073, 14.090);
+    CGPathAddLineToPoint(path, NULL, 4.976, 14.090);
+    CGPathAddLineToPoint(path, NULL, 5.122, 14.236);
+    CGPathAddLineToPoint(path, NULL, 6.000, 14.236);
+    CGPathAddLineToPoint(path, NULL, 6.146, 14.383);
+    CGPathAddLineToPoint(path, NULL, 6.293, 14.236);
+    CGPathAddLineToPoint(path, NULL, 6.439, 14.236);
+    CGPathAddLineToPoint(path, NULL, 6.732, 14.530);
+    CGPathAddLineToPoint(path, NULL, 6.293, 15.264);
+    CGPathAddLineToPoint(path, NULL, 6.293, 15.557);
+    CGPathAddLineToPoint(path, NULL, 6.146, 15.704);
+    CGPathAddLineToPoint(path, NULL, 6.146, 15.998);
+    CGPathAddLineToPoint(path, NULL, 6.000, 16.144);
+    CGPathAddLineToPoint(path, NULL, 6.000, 16.585);
+    CGPathAddLineToPoint(path, NULL, 5.561, 17.318);
+    CGPathAddLineToPoint(path, NULL, 5.561, 17.759);
+    CGPathAddLineToPoint(path, NULL, 5.415, 17.905);
+    CGPathAddLineToPoint(path, NULL, 5.415, 20.254);
+    CGPathAddLineToPoint(path, NULL, 5.561, 20.400);
+    CGPathAddLineToPoint(path, NULL, 5.561, 20.694);
+    CGPathAddLineToPoint(path, NULL, 5.707, 20.841);
+    CGPathAddLineToPoint(path, NULL, 5.854, 21.281);
+    CGPathAddLineToPoint(path, NULL, 6.585, 22.015);
+    CGPathAddLineToPoint(path, NULL, 6.732, 22.015);
+    CGPathAddLineToPoint(path, NULL, 6.878, 22.162);
+    CGPathAddLineToPoint(path, NULL, 7.317, 22.308);
+    CGPathAddLineToPoint(path, NULL, 7.610, 22.602);
+    CGPathAddLineToPoint(path, NULL, 7.902, 22.602);
+    CGPathAddLineToPoint(path, NULL, 8.341, 22.896);
+    CGPathAddLineToPoint(path, NULL, 8.634, 22.896);
+    CGPathAddLineToPoint(path, NULL, 8.780, 23.042);
+    CGPathAddLineToPoint(path, NULL, 9.073, 23.042);
+    CGPathAddLineToPoint(path, NULL, 9.220, 23.189);
+    CGPathAddLineToPoint(path, NULL, 9.805, 23.189);
+    CGPathAddLineToPoint(path, NULL, 9.951, 23.336);
+    CGPathAddLineToPoint(path, NULL, 10.683, 23.336);
+    CGPathAddLineToPoint(path, NULL, 10.829, 23.483);
+    CGPathAddLineToPoint(path, NULL, 10.829, 24.070);
+    CGPathAddLineToPoint(path, NULL, 10.537, 24.510);
+    CGPathAddLineToPoint(path, NULL, 10.537, 24.950);
+    CGPathAddLineToPoint(path, NULL, 10.390, 25.097);
+    CGPathAddLineToPoint(path, NULL, 10.390, 25.391);
+    CGPathAddLineToPoint(path, NULL, 10.244, 25.537);
+    CGPathAddLineToPoint(path, NULL, 10.244, 26.418);
+    CGPathAddLineToPoint(path, NULL, 10.098, 26.565);
+    CGPathAddLineToPoint(path, NULL, 10.244, 26.711);
+    CGPathAddLineToPoint(path, NULL, 10.244, 27.445);
+    CGPathAddLineToPoint(path, NULL, 10.390, 27.592);
+    CGPathAddLineToPoint(path, NULL, 10.390, 28.032);
+    CGPathAddLineToPoint(path, NULL, 10.537, 28.179);
+    CGPathAddLineToPoint(path, NULL, 10.683, 28.619);
+    CGPathAddLineToPoint(path, NULL, 11.122, 29.060);
+    CGPathAddLineToPoint(path, NULL, 11.268, 29.060);
+    CGPathAddLineToPoint(path, NULL, 11.707, 29.353);
+    CGPathAddLineToPoint(path, NULL, 12.000, 29.353);
+    CGPathAddLineToPoint(path, NULL, 12.146, 29.500);
+    CGPathAddLineToPoint(path, NULL, 12.439, 29.500);
+    CGPathAddLineToPoint(path, NULL, 12.585, 29.353);
+    CGPathAddLineToPoint(path, NULL, 13.171, 29.353);
+    CGPathAddLineToPoint(path, NULL, 13.317, 29.206);
+    CGPathAddLineToPoint(path, NULL, 13.463, 29.206);
+    CGPathAddLineToPoint(path, NULL, 13.756, 28.913);
+    CGPathAddLineToPoint(path, NULL, 13.902, 28.913);
+    CGPathAddLineToPoint(path, NULL, 14.049, 28.766);
+    CGPathAddLineToPoint(path, NULL, 14.049, 28.619);
+    CGPathAddLineToPoint(path, NULL, 14.488, 27.886);
+    CGPathAddLineToPoint(path, NULL, 14.488, 27.152);
+    CGPathAddLineToPoint(path, NULL, 14.634, 27.005);
+    CGPathAddLineToPoint(path, NULL, 14.634, 25.831);
+    CGPathAddLineToPoint(path, NULL, 14.488, 25.684);
+    CGPathAddLineToPoint(path, NULL, 14.488, 25.244);
+    CGPathAddLineToPoint(path, NULL, 14.341, 25.097);
+    CGPathAddLineToPoint(path, NULL, 14.341, 24.657);
+    CGPathAddLineToPoint(path, NULL, 14.195, 24.510);
+    CGPathAddLineToPoint(path, NULL, 14.195, 24.216);
+    CGPathAddLineToPoint(path, NULL, 13.902, 23.776);
+    CGPathAddLineToPoint(path, NULL, 14.341, 23.336);
+    CGPathAddLineToPoint(path, NULL, 14.927, 23.336);
+    CGPathAddLineToPoint(path, NULL, 15.073, 23.189);
+    CGPathAddLineToPoint(path, NULL, 15.366, 23.189);
+    CGPathAddLineToPoint(path, NULL, 15.512, 23.042);
+    CGPathAddLineToPoint(path, NULL, 15.805, 23.042);
+    CGPathAddLineToPoint(path, NULL, 16.537, 22.602);
+    CGPathAddLineToPoint(path, NULL, 16.829, 22.602);
+    CGPathAddLineToPoint(path, NULL, 16.976, 22.455);
+    CGPathAddLineToPoint(path, NULL, 17.268, 22.455);
+    CGPathAddLineToPoint(path, NULL, 17.415, 22.308);
+    CGPathAddLineToPoint(path, NULL, 17.854, 22.162);
+    CGPathAddLineToPoint(path, NULL, 18.293, 21.721);
+    CGPathAddLineToPoint(path, NULL, 18.293, 21.575);
+    CGPathAddLineToPoint(path, NULL, 18.585, 21.281);
+    CGPathAddLineToPoint(path, NULL, 18.585, 20.988);
+    CGPathAddLineToPoint(path, NULL, 18.732, 20.841);
+    CGPathAddLineToPoint(path, NULL, 18.732, 20.547);
+    CGPathAddLineToPoint(path, NULL, 18.878, 20.400);
+    CGPathAddLineToPoint(path, NULL, 18.878, 20.107);
+    CGPathAddLineToPoint(path, NULL, 19.024, 19.960);
+    CGPathAddLineToPoint(path, NULL, 19.024, 19.226);
+    CGPathAddLineToPoint(path, NULL, 19.171, 19.080);
+    CGPathAddLineToPoint(path, NULL, 19.024, 18.933);
+    CGPathAddLineToPoint(path, NULL, 19.024, 18.346);
+    CGPathAddLineToPoint(path, NULL, 18.878, 18.199);
+    CGPathAddLineToPoint(path, NULL, 18.878, 17.905);
+    CGPathAddLineToPoint(path, NULL, 18.732, 17.759);
+    CGPathAddLineToPoint(path, NULL, 18.732, 17.465);
+    CGPathAddLineToPoint(path, NULL, 18.585, 17.318);
+    CGPathAddLineToPoint(path, NULL, 18.585, 17.025);
+    CGPathAddLineToPoint(path, NULL, 18.293, 16.585);
+    CGPathAddLineToPoint(path, NULL, 18.293, 16.291);
+    CGPathAddLineToPoint(path, NULL, 17.854, 15.557);
+    CGPathAddLineToPoint(path, NULL, 17.854, 15.264);
+    CGPathAddLineToPoint(path, NULL, 17.707, 15.117);
+    CGPathAddLineToPoint(path, NULL, 17.707, 14.970);
+    CGPathAddLineToPoint(path, NULL, 17.268, 14.530);
+    CGPathAddLineToPoint(path, NULL, 17.268, 14.383);
+    CGPathAddLineToPoint(path, NULL, 17.415, 14.236);
+    CGPathAddLineToPoint(path, NULL, 19.463, 14.236);
+    CGPathAddLineToPoint(path, NULL, 19.610, 14.090);
+    CGPathAddLineToPoint(path, NULL, 20.927, 14.090);
+    CGPathAddLineToPoint(path, NULL, 21.073, 13.943);
+    CGPathAddLineToPoint(path, NULL, 22.098, 13.943);
+    CGPathAddLineToPoint(path, NULL, 22.244, 13.796);
+    CGPathAddLineToPoint(path, NULL, 22.537, 13.796);
+    CGPathAddLineToPoint(path, NULL, 22.683, 13.649);
+    CGPathAddLineToPoint(path, NULL, 23.122, 13.502);
+    CGPathAddLineToPoint(path, NULL, 23.415, 13.209);
+    CGPathAddLineToPoint(path, NULL, 23.561, 13.209);
+    CGPathAddLineToPoint(path, NULL, 23.707, 13.062);
+    CGPathAddLineToPoint(path, NULL, 23.707, 12.915);
+    CGPathAddLineToPoint(path, NULL, 24.000, 12.475);
+    CGPathAddLineToPoint(path, NULL, 24.000, 11.007);
+    CGPathAddLineToPoint(path, NULL, 23.854, 10.861);
+    CGPathAddLineToPoint(path, NULL, 23.854, 10.274);
+    CGPathAddLineToPoint(path, NULL, 23.561, 9.980);
+    CGPathAddLineToPoint(path, NULL, 23.561, 9.833);
+    CGPathAddLineToPoint(path, NULL, 22.829, 9.246);
+    CGPathAddLineToPoint(path, NULL, 22.537, 9.246);
+    CGPathAddLineToPoint(path, NULL, 22.390, 9.100);
+    CGPathAddLineToPoint(path, NULL, 21.512, 9.100);
+    CGPathAddLineToPoint(path, NULL, 21.366, 8.953);
+    CGPathAddLineToPoint(path, NULL, 20.927, 8.953);
+    CGPathAddLineToPoint(path, NULL, 20.780, 8.806);
+    CGPathAddLineToPoint(path, NULL, 20.634, 8.806);
+    CGPathAddLineToPoint(path, NULL, 20.488, 8.659);
+    CGPathAddLineToPoint(path, NULL, 20.341, 8.659);
+    CGPathAddLineToPoint(path, NULL, 19.610, 8.219);
+    CGPathAddLineToPoint(path, NULL, 19.317, 8.219);
+    CGPathAddLineToPoint(path, NULL, 19.171, 8.072);
+    CGPathAddLineToPoint(path, NULL, 18.878, 8.072);
+    CGPathAddLineToPoint(path, NULL, 18.732, 7.925);
+    CGPathAddLineToPoint(path, NULL, 18.585, 7.925);
+    CGPathAddLineToPoint(path, NULL, 18.439, 7.779);
+    CGPathAddLineToPoint(path, NULL, 18.293, 7.779);
+    CGPathAddLineToPoint(path, NULL, 18.146, 7.632);
+    CGPathAddLineToPoint(path, NULL, 17.707, 7.485);
+    CGPathAddLineToPoint(path, NULL, 17.415, 7.192);
+    CGPathAddLineToPoint(path, NULL, 16.976, 7.045);
+    CGPathAddLineToPoint(path, NULL, 16.537, 6.604);
+    CGPathAddLineToPoint(path, NULL, 16.390, 6.604);
+    CGPathAddLineToPoint(path, NULL, 15.366, 5.577);
+    CGPathAddLineToPoint(path, NULL, 15.366, 5.430);
+    CGPathAddLineToPoint(path, NULL, 15.220, 5.284);
+    CGPathAddLineToPoint(path, NULL, 15.220, 5.137);
+    CGPathAddLineToPoint(path, NULL, 15.073, 4.990);
+    CGPathAddLineToPoint(path, NULL, 14.927, 4.550);
+    CGPathAddLineToPoint(path, NULL, 14.634, 4.256);
+    CGPathAddLineToPoint(path, NULL, 14.634, 4.109);
+    CGPathAddLineToPoint(path, NULL, 13.756, 3.229);
+    CGPathAddLineToPoint(path, NULL, 13.756, 3.082);
+    CGPathAddLineToPoint(path, NULL, 13.317, 2.348);
+    CGPathAddLineToPoint(path, NULL, 13.317, 1.761);
+    CGPathAddLineToPoint(path, NULL, 13.171, 1.614);
+    CGPathAddLineToPoint(path, NULL, 13.171, 1.321);
+    CGPathAddLineToPoint(path, NULL, 13.024, 1.174);
+    CGPathAddLineToPoint(path, NULL, 13.024, 0.881);
+    CGPathAddLineToPoint(path, NULL, 12.585, 0.440);
+    CGPathAddLineToPoint(path, NULL, 12.146, 0.440);
+    CGPathAddLineToPoint(path, NULL, 11.854, 0.000);
+    CGPathAddLineToPoint(path, NULL, 11.854, 0.000);
+    CGPathCloseSubpath(path);
+    CGPathMoveToPoint(path, NULL, 14.049, 24.950);
+    CGPathAddLineToPoint(path, NULL, 14.341, 25.244);
+    CGPathAddLineToPoint(path, NULL, 14.341, 25.391);
+    CGPathAddLineToPoint(path, NULL, 14.634, 25.831);
+    CGPathAddLineToPoint(path, NULL, 14.634, 26.858);
+    CGPathAddLineToPoint(path, NULL, 14.341, 27.152);
+    CGPathAddLineToPoint(path, NULL, 14.049, 27.152);
+    CGPathAddLineToPoint(path, NULL, 13.902, 27.005);
+    CGPathAddLineToPoint(path, NULL, 13.756, 27.005);
+    CGPathAddLineToPoint(path, NULL, 12.878, 26.124);
+    CGPathAddLineToPoint(path, NULL, 12.878, 25.978);
+    CGPathAddLineToPoint(path, NULL, 12.732, 25.831);
+    CGPathAddLineToPoint(path, NULL, 12.732, 25.537);
+    CGPathAddLineToPoint(path, NULL, 13.463, 24.950);
+    CGPathCloseSubpath(path);
+    CGPathMoveToPoint(path, NULL, 12.146, 25.684);
+    CGPathAddLineToPoint(path, NULL, 12.146, 25.831);
+    CGPathAddLineToPoint(path, NULL, 11.854, 26.124);
+    CGPathAddLineToPoint(path, NULL, 11.854, 26.271);
+    CGPathAddLineToPoint(path, NULL, 11.122, 27.005);
+    CGPathAddLineToPoint(path, NULL, 10.976, 27.005);
+    CGPathAddLineToPoint(path, NULL, 10.829, 27.152);
+    CGPathAddLineToPoint(path, NULL, 10.537, 27.152);
+    CGPathAddLineToPoint(path, NULL, 10.244, 26.858);
+    CGPathAddLineToPoint(path, NULL, 10.244, 25.684);
+    CGPathAddLineToPoint(path, NULL, 10.390, 25.537);
+    CGPathAddLineToPoint(path, NULL, 10.390, 25.391);
+    CGPathAddLineToPoint(path, NULL, 10.829, 24.950);
+    CGPathAddLineToPoint(path, NULL, 11.415, 24.950);
+    CGPathCloseSubpath(path);
+    CGPathMoveToPoint(path, NULL, 11.561, 6.751);
+    CGPathAddLineToPoint(path, NULL, 11.707, 6.898);
+    CGPathAddLineToPoint(path, NULL, 11.707, 7.779);
+    CGPathAddLineToPoint(path, NULL, 11.415, 8.219);
+    CGPathAddLineToPoint(path, NULL, 10.390, 8.219);
+    CGPathAddLineToPoint(path, NULL, 10.244, 8.072);
+    CGPathAddLineToPoint(path, NULL, 10.244, 7.779);
+    CGPathAddLineToPoint(path, NULL, 10.390, 7.632);
+    CGPathAddLineToPoint(path, NULL, 10.390, 7.338);
+    CGPathAddLineToPoint(path, NULL, 10.537, 7.192);
+    CGPathAddLineToPoint(path, NULL, 10.537, 7.045);
+    CGPathAddLineToPoint(path, NULL, 10.829, 6.751);
+    CGPathCloseSubpath(path);
+    CGPathMoveToPoint(path, NULL, 12.000, 6.458);
+    CGPathAddLineToPoint(path, NULL, 12.146, 6.458);
+    CGPathAddLineToPoint(path, NULL, 12.585, 6.751);
+    CGPathAddLineToPoint(path, NULL, 12.878, 6.751);
+    CGPathAddLineToPoint(path, NULL, 13.024, 6.898);
+    CGPathAddLineToPoint(path, NULL, 13.024, 7.045);
+    CGPathAddLineToPoint(path, NULL, 13.463, 7.779);
+    CGPathAddLineToPoint(path, NULL, 13.463, 8.072);
+    CGPathAddLineToPoint(path, NULL, 13.317, 8.219);
+    CGPathAddLineToPoint(path, NULL, 12.585, 8.219);
+    CGPathAddLineToPoint(path, NULL, 12.439, 8.366);
+    CGPathAddLineToPoint(path, NULL, 12.146, 8.366);
+    CGPathAddLineToPoint(path, NULL, 12.000, 8.219);
+    CGPathAddLineToPoint(path, NULL, 12.000, 7.779);
+    CGPathAddLineToPoint(path, NULL, 11.854, 7.632);
+    CGPathAddLineToPoint(path, NULL, 11.854, 6.604);
+    CGPathCloseSubpath(path);
+    return path;
+}
+
 @interface AZRASpiderFigure : UIView
-@property(nonatomic, strong) CALayer *leftArmPivot;
-@property(nonatomic, strong) CALayer *rightArmPivot;
-@property(nonatomic, strong) CALayer *leftLegPivot;
-@property(nonatomic, strong) CALayer *rightLegPivot;
 - (void)startLimbMotion;
 - (void)stopLimbMotion;
 @end
 
 @implementation AZRASpiderFigure
 
-- (CAShapeLayer *)shapeLayerWithPath:(UIBezierPath *)path {
-    CAShapeLayer *shape = [CAShapeLayer layer];
-    shape.frame = self.bounds;
-    shape.path = path.CGPath;
-    shape.fillColor = UIColor.blackColor.CGColor;
-    shape.strokeColor = UIColor.clearColor.CGColor;
-    shape.lineJoin = kCALineJoinRound;
-    return shape;
-}
-
-- (CALayer *)limbPivotAt:(CGPoint)pivot path:(UIBezierPath *)path {
-    CALayer *pivotLayer = [CALayer layer];
-    pivotLayer.bounds = self.bounds;
-    pivotLayer.position = pivot;
-    pivotLayer.anchorPoint = CGPointMake(pivot.x / 24.0, pivot.y / 30.0);
-    pivotLayer.backgroundColor = UIColor.clearColor.CGColor;
-    CAShapeLayer *shape = [self shapeLayerWithPath:path];
-    [pivotLayer addSublayer:shape];
-    return pivotLayer;
-}
-
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (!self) return nil;
+
     self.backgroundColor = UIColor.clearColor;
     self.opaque = NO;
     self.userInteractionEnabled = NO;
 
-    // Solid, tapered arms and legs: no stick-figure outlines.
-    UIBezierPath *leftArm = [UIBezierPath bezierPath];
-    [leftArm moveToPoint:CGPointMake(9.0, 10.0)];
-    [leftArm addCurveToPoint:CGPointMake(1.0, 4.0) controlPoint1:CGPointMake(5.5, 8.0) controlPoint2:CGPointMake(3.0, 3.0)];
-    [leftArm addQuadCurveToPoint:CGPointMake(0.0, 5.7) controlPoint:CGPointMake(0.0, 5.0)];
-    [leftArm addCurveToPoint:CGPointMake(8.7, 12.0) controlPoint1:CGPointMake(3.4, 7.5) controlPoint2:CGPointMake(6.4, 10.7)];
-    [leftArm closePath];
-
-    UIBezierPath *rightArm = [UIBezierPath bezierPath];
-    [rightArm moveToPoint:CGPointMake(15.0, 10.0)];
-    [rightArm addCurveToPoint:CGPointMake(23.0, 4.0) controlPoint1:CGPointMake(18.5, 8.0) controlPoint2:CGPointMake(21.0, 3.0)];
-    [rightArm addQuadCurveToPoint:CGPointMake(24.0, 5.7) controlPoint:CGPointMake(24.0, 5.0)];
-    [rightArm addCurveToPoint:CGPointMake(15.3, 12.0) controlPoint1:CGPointMake(20.6, 7.5) controlPoint2:CGPointMake(17.6, 10.7)];
-    [rightArm closePath];
-
-    UIBezierPath *leftLeg = [UIBezierPath bezierPath];
-    [leftLeg moveToPoint:CGPointMake(9.2, 18.0)];
-    [leftLeg addCurveToPoint:CGPointMake(4.0, 29.0) controlPoint1:CGPointMake(8.0, 21.0) controlPoint2:CGPointMake(3.5, 25.0)];
-    [leftLeg addQuadCurveToPoint:CGPointMake(2.2, 28.0) controlPoint:CGPointMake(2.0, 29.0)];
-    [leftLeg addCurveToPoint:CGPointMake(7.5, 16.8) controlPoint1:CGPointMake(4.0, 23.0) controlPoint2:CGPointMake(6.0, 19.0)];
-    [leftLeg closePath];
-
-    UIBezierPath *rightLeg = [UIBezierPath bezierPath];
-    [rightLeg moveToPoint:CGPointMake(14.8, 18.0)];
-    [rightLeg addCurveToPoint:CGPointMake(20.0, 29.0) controlPoint1:CGPointMake(16.0, 21.0) controlPoint2:CGPointMake(20.5, 25.0)];
-    [rightLeg addQuadCurveToPoint:CGPointMake(21.8, 28.0) controlPoint:CGPointMake(22.0, 29.0)];
-    [rightLeg addCurveToPoint:CGPointMake(16.5, 16.8) controlPoint1:CGPointMake(20.0, 23.0) controlPoint2:CGPointMake(18.0, 19.0)];
-    [rightLeg closePath];
-
-    _leftArmPivot = [self limbPivotAt:CGPointMake(9.0, 10.0) path:leftArm];
-    _rightArmPivot = [self limbPivotAt:CGPointMake(15.0, 10.0) path:rightArm];
-    _leftLegPivot = [self limbPivotAt:CGPointMake(9.2, 18.0) path:leftLeg];
-    _rightLegPivot = [self limbPivotAt:CGPointMake(14.8, 18.0) path:rightLeg];
-    [self.layer addSublayer:_leftLegPivot];
-    [self.layer addSublayer:_rightLegPivot];
-    [self.layer addSublayer:_leftArmPivot];
-    [self.layer addSublayer:_rightArmPivot];
-
-    CAShapeLayer *body = [CAShapeLayer layer];
-    UIBezierPath *torso = [UIBezierPath bezierPath];
-    [torso moveToPoint:CGPointMake(8.4, 8.2)];
-    [torso addQuadCurveToPoint:CGPointMake(15.6, 8.2) controlPoint:CGPointMake(12.0, 7.1)];
-    [torso addCurveToPoint:CGPointMake(14.4, 20.0) controlPoint1:CGPointMake(16.2, 12.0) controlPoint2:CGPointMake(15.4, 17.0)];
-    [torso addQuadCurveToPoint:CGPointMake(12.0, 21.0) controlPoint:CGPointMake(13.0, 21.0)];
-    [torso addQuadCurveToPoint:CGPointMake(9.6, 20.0) controlPoint:CGPointMake(11.0, 21.0)];
-    [torso addCurveToPoint:CGPointMake(8.4, 8.2) controlPoint1:CGPointMake(8.6, 17.0) controlPoint2:CGPointMake(7.8, 12.0)];
-    [torso closePath];
-    body.path = torso.CGPath;
-    body.fillColor = UIColor.blackColor.CGColor;
-    [self.layer addSublayer:body];
-
-    CAShapeLayer *mask = [CAShapeLayer layer];
-    UIBezierPath *head = [UIBezierPath bezierPath];
-    [head moveToPoint:CGPointMake(12.0, 0.4)];
-    [head addCurveToPoint:CGPointMake(16.2, 4.1) controlPoint1:CGPointMake(15.8, 0.3) controlPoint2:CGPointMake(16.8, 2.0)];
-    [head addQuadCurveToPoint:CGPointMake(12.0, 8.2) controlPoint:CGPointMake(15.8, 7.5)];
-    [head addQuadCurveToPoint:CGPointMake(7.8, 4.1) controlPoint:CGPointMake(8.2, 7.5)];
-    [head addCurveToPoint:CGPointMake(12.0, 0.4) controlPoint1:CGPointMake(7.2, 2.0) controlPoint2:CGPointMake(8.2, 0.3)];
-    [head closePath];
-    mask.path = head.CGPath;
-    mask.fillColor = UIColor.blackColor.CGColor;
-    [self.layer addSublayer:mask];
+    CAShapeLayer *silhouette = [CAShapeLayer layer];
+    silhouette.frame = self.bounds;
+    CGPathRef referencePath = AZRASpiderReferencePath();
+    silhouette.path = referencePath;
+    CGPathRelease(referencePath);
+    silhouette.fillColor = UIColor.blackColor.CGColor;
+    silhouette.strokeColor = UIColor.clearColor.CGColor;
+    silhouette.fillRule = kCAFillRuleEvenOdd;
+    silhouette.lineJoin = kCALineJoinRound;
+    silhouette.contentsScale = UIScreen.mainScreen.scale;
+    [self.layer addSublayer:silhouette];
     return self;
 }
 
-- (void)animatePivot:(CALayer *)layer angle:(CGFloat)angle duration:(CGFloat)duration key:(NSString *)key {
-    CAKeyframeAnimation *animation = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
-    animation.values = @[@0.0, @(angle), @(-angle * 0.45), @0.0];
-    animation.keyTimes = @[@0.0, @0.36, @0.72, @1.0];
-    animation.duration = duration;
-    animation.repeatCount = HUGE_VALF;
-    animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [layer addAnimation:animation forKey:key];
-}
-
-- (void)startLimbMotion {
-    [self animatePivot:_leftArmPivot angle:-0.48 duration:0.46 key:@"azra.spider.arm.left"];
-    [self animatePivot:_rightArmPivot angle:0.48 duration:0.50 key:@"azra.spider.arm.right"];
-    [self animatePivot:_leftLegPivot angle:0.34 duration:0.58 key:@"azra.spider.leg.left"];
-    [self animatePivot:_rightLegPivot angle:-0.34 duration:0.54 key:@"azra.spider.leg.right"];
-}
-
-- (void)stopLimbMotion {
-    [_leftArmPivot removeAllAnimations];
-    [_rightArmPivot removeAllAnimations];
-    [_leftLegPivot removeAllAnimations];
-    [_rightLegPivot removeAllAnimations];
-}
+// The supplied reference is one coherent silhouette. Keep its anatomy intact;
+// the drop, hanging pause and climb are animated by the parent view.
+- (void)startLimbMotion { }
+- (void)stopLimbMotion { }
 
 @end
 
