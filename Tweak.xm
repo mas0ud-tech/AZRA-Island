@@ -2160,7 +2160,9 @@ static void AZRAPlaySpiderAnimation(void) {
     azraSpiderWeb.frame = azraSpiderContainer.bounds;
     UIBezierPath *webPath = [UIBezierPath bezierPath];
     [webPath moveToPoint:CGPointMake(12.0, 0.0)];
-    [webPath addLineToPoint:CGPointMake(12.0, 27.0)];
+    // Extend the thread into the spider's top attachment point. The figure
+    // is composited above this layer, so the overlap is hidden by its silhouette.
+    [webPath addLineToPoint:CGPointMake(12.0, 35.0)];
     azraSpiderWeb.path = webPath.CGPath;
     azraSpiderFigure.frame = CGRectMake(0.0, 25.0, 24.0, 30.0);
     [self.view bringSubviewToFront:azraCapsule];
