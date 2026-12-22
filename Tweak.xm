@@ -4,7 +4,9 @@
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
+#import <Foundation/Foundation.h>
 #import <math.h>
+#import <dlfcn.h>
 
 // =====================================
 // Global Objects
@@ -39,8 +41,19 @@ static NSString * const kAZRASuite = @"com.azra.island";
 static CFStringRef const kAZRAPreferencesChanged =
     CFSTR("com.azra.island/preferences.changed");
 
+// MediaRemote cache
+static NSDictionary *azraNowPlayingInfo;
+static NSUInteger azraMediaRequestToken = 0;
+
+typedef void (*AZRAMediaRemoteGetInfoFunction)(
+    dispatch_queue_t,
+    void (^)(CFDictionaryRef)
+);
+
 static void AZRAUpdateMusic(void);
 static void AZRAUpdateLayout(BOOL animated);
+static void AZRARequestNowPlayingInfo(void);
+static NSDictionary *AZRAGetMusicInfo(void);
 
 // =====================================
 // Analog Clock
@@ -421,7 +434,8 @@ static void AZRAUpdateLayout(BOOL animated);
 @end
 
 // =====================================
-// Modern Delicate Equalizer - 4 Bars
+// Natural Dynamic Equalizer - 4 Bars
+// Center-based symmetric movement
 // =====================================
 
 @interface AZRAEqualizerView : UIView
@@ -441,25 +455,37 @@ static void AZRAUpdateLayout(BOOL animated);
 
         _bars = [NSMutableArray array];
 
-        NSArray *peaks = @[
-            @0.62,
-            @0.90,
-            @0.70,
-            @0.52
+        NSArray *patterns = @[
+            @[
+                @0.16, @0.48, @0.82, @0.56,
+                @0.24, @0.68, @0.36, @0.16
+            ],
+            @[
+                @0.20, @0.72, @0.42, @0.90,
+                @0.58, @0.28, @0.76, @0.20
+            ],
+            @[
+                @0.15, @0.38, @0.76, @0.46,
+                @0.88, @0.52, @0.25, @0.15
+            ],
+            @[
+                @0.18, @0.62, @0.30, @0.78,
+                @0.44, @0.92, @0.36, @0.18
+            ]
         ];
 
         NSArray *durations = @[
-            @1.85,
-            @2.10,
-            @1.95,
-            @2.20
+            @0.92,
+            @1.13,
+            @0.84,
+            @1.04
         ];
 
         NSArray *delays = @[
             @0.00,
-            @0.22,
-            @0.40,
-            @0.12
+            @0.18,
+            @0.35,
+            @0.09
         ];
 
         for (NSInteger i = 0; i < 4; i++) {
@@ -467,37 +493,34 @@ static void AZRAUpdateLayout(BOOL animated);
             CALayer *bar = [CALayer layer];
 
             bar.backgroundColor =
-                [UIColor colorWithWhite:1.0 alpha:0.92].CGColor;
+                [UIColor colorWithWhite:1.0 alpha:0.95].CGColor;
 
-            bar.cornerRadius = 0.8;
-            bar.anchorPoint = CGPointMake(0.5, 1.0);
+            bar.cornerRadius = 1.0;
+
+            // Scale from center, not from bottom
+            bar.anchorPoint = CGPointMake(0.5, 0.5);
 
             bar.transform =
-                CATransform3DMakeScale(1.0, 0.18, 1.0);
+                CATransform3DMakeScale(1.0, 0.16, 1.0);
 
             [self.layer addSublayer:bar];
             [_bars addObject:bar];
-
-            CGFloat peak = [peaks[i] doubleValue];
 
             CAKeyframeAnimation *animation =
                 [CAKeyframeAnimation
                     animationWithKeyPath:@"transform.scale.y"];
 
-            animation.values = @[
-                @0.18,
-                @(peak * 0.55),
-                @(peak),
-                @(peak * 0.72),
-                @0.18
-            ];
+            animation.values = patterns[i];
 
             animation.keyTimes = @[
-                @0.0,
-                @0.25,
-                @0.50,
-                @0.75,
-                @1.0
+                @0.00,
+                @0.14,
+                @0.28,
+                @0.42,
+                @0.57,
+                @0.71,
+                @0.86,
+                @1.00
             ];
 
             animation.duration =
@@ -505,17 +528,6 @@ static void AZRAUpdateLayout(BOOL animated);
 
             animation.repeatCount = HUGE_VALF;
             animation.calculationMode = kCAAnimationCubic;
-
-            animation.timingFunctions = @[
-                [CAMediaTimingFunction
-                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
-                [CAMediaTimingFunction
-                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
-                [CAMediaTimingFunction
-                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
-                [CAMediaTimingFunction
-                    functionWithName:kCAMediaTimingFunctionEaseInEaseOut]
-            ];
 
             animation.beginTime =
                 CACurrentMediaTime() +
@@ -535,8 +547,8 @@ static void AZRAUpdateLayout(BOOL animated);
 
     CGFloat count = 4.0;
 
-    CGFloat barWidth = 1.6;
-    CGFloat spacing = 3.4;
+    CGFloat barWidth = 1.8;
+    CGFloat spacing = 3.2;
 
     CGFloat totalWidth =
         count * barWidth + (count - 1.0) * spacing;
@@ -545,7 +557,7 @@ static void AZRAUpdateLayout(BOOL animated);
         (self.bounds.size.width - totalWidth) / 2.0;
 
     CGFloat barHeight =
-        self.bounds.size.height * 0.82;
+        self.bounds.size.height * 0.90;
 
     for (NSInteger i = 0; i < self.bars.count; i++) {
 
@@ -558,9 +570,10 @@ static void AZRAUpdateLayout(BOOL animated);
             barHeight
         );
 
+        // Position at the vertical center
         bar.position = CGPointMake(
             startX + i * (barWidth + spacing) + barWidth / 2.0,
-            self.bounds.size.height - 2.0
+            self.bounds.size.height / 2.0
         );
     }
 }
@@ -693,6 +706,134 @@ static id AZRAGetMediaController(void) {
 }
 
 // =====================================
+// MediaRemote Now Playing Information
+// =====================================
+
+static void AZRARequestNowPlayingInfo(void) {
+
+    static AZRAMediaRemoteGetInfoFunction getInfo = NULL;
+    static dispatch_once_t onceToken;
+
+    dispatch_once(&onceToken, ^{
+
+        void *handle = dlopen(
+            "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote",
+            RTLD_LAZY
+        );
+
+        if (handle) {
+
+            getInfo =
+                (AZRAMediaRemoteGetInfoFunction)dlsym(
+                    handle,
+                    "MRMediaRemoteGetNowPlayingInfo"
+                );
+        }
+    });
+
+    if (!getInfo) return;
+
+    NSUInteger requestToken = ++azraMediaRequestToken;
+
+    getInfo(
+        dispatch_get_main_queue(),
+        ^(CFDictionaryRef information) {
+
+            if (requestToken != azraMediaRequestToken) {
+                return;
+            }
+
+            if (information &&
+                CFGetTypeID(information) == CFDictionaryGetTypeID()) {
+
+                NSDictionary *dictionary =
+                    (__bridge NSDictionary *)information;
+
+                azraNowPlayingInfo = [dictionary copy];
+
+            } else {
+
+                azraNowPlayingInfo = nil;
+            }
+
+            AZRAUpdateMusic();
+        }
+    );
+}
+
+// =====================================
+// Unified Music Information
+// =====================================
+
+static NSDictionary *AZRAGetMusicInfo(void) {
+
+    NSMutableDictionary *result =
+        [NSMutableDictionary dictionary];
+
+    NSDictionary *standardInfo =
+        [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo;
+
+    if ([standardInfo isKindOfClass:[NSDictionary class]]) {
+        [result addEntriesFromDictionary:standardInfo];
+    }
+
+    id controller = AZRAGetMediaController();
+
+    SEL infoSelector =
+        NSSelectorFromString(@"nowPlayingInfo");
+
+    if (controller &&
+        [controller respondsToSelector:infoSelector]) {
+
+        id controllerInfo =
+            ((id (*)(id, SEL))objc_msgSend)(
+                controller,
+                infoSelector
+            );
+
+        if ([controllerInfo isKindOfClass:[NSDictionary class]]) {
+            [result addEntriesFromDictionary:controllerInfo];
+        }
+    }
+
+    // MediaRemote information takes priority
+    if ([azraNowPlayingInfo isKindOfClass:[NSDictionary class]]) {
+        [result addEntriesFromDictionary:azraNowPlayingInfo];
+    }
+
+    return result;
+}
+
+// =====================================
+// Flexible Metadata Reader
+// =====================================
+
+static NSString *AZRAReadMetadataString(
+    NSDictionary *info,
+    NSArray<NSString *> *keys
+) {
+
+    for (NSString *key in keys) {
+
+        id value = info[key];
+
+        if ([value isKindOfClass:[NSString class]]) {
+
+            NSString *text =
+                [(NSString *)value
+                    stringByTrimmingCharactersInSet:
+                    [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+
+            if (text.length > 0) {
+                return text;
+            }
+        }
+    }
+
+    return nil;
+}
+
+// =====================================
 // Music Playback Detection
 // =====================================
 
@@ -786,10 +927,7 @@ static void AZRAUpdateMusic(void) {
         return;
     }
 
-    MPNowPlayingInfoCenter *center =
-        [MPNowPlayingInfoCenter defaultCenter];
-
-    NSDictionary *info = center.nowPlayingInfo;
+    NSDictionary *info = AZRAGetMusicInfo();
 
     BOOL playing = AZRAIsMusicPlaying();
 
@@ -797,29 +935,38 @@ static void AZRAUpdateMusic(void) {
 
     if (playing) {
 
-        NSString *title = info[MPMediaItemPropertyTitle];
-        NSString *artist = info[MPMediaItemPropertyArtist];
+        NSString *title = AZRAReadMetadataString(
+            info,
+            @[
+                MPMediaItemPropertyTitle,
+                @"kMRMediaRemoteNowPlayingInfoTitle",
+                @"title",
+                @"Title"
+            ]
+        );
 
-        BOOL hasTitle =
-            [title isKindOfClass:[NSString class]] &&
-            title.length > 0;
+        NSString *artist = AZRAReadMetadataString(
+            info,
+            @[
+                MPMediaItemPropertyArtist,
+                @"kMRMediaRemoteNowPlayingInfoArtist",
+                @"artist",
+                @"Artist"
+            ]
+        );
 
-        BOOL hasArtist =
-            [artist isKindOfClass:[NSString class]] &&
-            artist.length > 0;
-
-        if (hasTitle && hasArtist) {
+        if (title.length && artist.length) {
 
             azraLabel.text =
                 [NSString stringWithFormat:@"%@\n%@",
                  title,
                  artist];
 
-        } else if (hasTitle) {
+        } else if (title.length) {
 
             azraLabel.text = title;
 
-        } else if (hasArtist) {
+        } else if (artist.length) {
 
             azraLabel.text = artist;
 
@@ -1177,10 +1324,13 @@ static void AZRAUpdateLayout(BOOL animated) {
         addTimer:azraClockTimer
         forMode:NSRunLoopCommonModes];
 
+    AZRARequestNowPlayingInfo();
     AZRAUpdateMusic();
 }
 
 - (void)refreshMusic:(NSTimer *)timer {
+
+    AZRARequestNowPlayingInfo();
     AZRAUpdateMusic();
 }
 
