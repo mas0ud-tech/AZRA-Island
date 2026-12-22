@@ -48,6 +48,16 @@ static NSUInteger azraMediaRequestToken = 0;
 
 static UIColor *azraLastBatteryColor;
 
+// Minimal charging Spider-Man animation
+static UIView *azraSpiderContainer;
+static UIView *azraSpiderFigure;
+static CAShapeLayer *azraSpiderWeb;
+static BOOL azraSpiderAnimating = NO;
+static BOOL azraWasCharging = NO;
+static BOOL azraSpiderPending = NO;
+
+static void AZRAPlaySpiderAnimation(void);
+
 typedef void (*AZRAMediaRemoteGetInfoFunction)(
     dispatch_queue_t,
     void (^)(CFDictionaryRef)
@@ -796,6 +806,154 @@ static void AZRAUpdateBatteryTemperature(void);
 @end
 
 // =====================================
+// AZRA Minimal Spider Silhouette
+// =====================================
+
+@interface AZRASpiderFigure : UIView
+@property(nonatomic, strong) CAShapeLayer *leftArm;
+@property(nonatomic, strong) CAShapeLayer *rightArm;
+@property(nonatomic, strong) CAShapeLayer *leftLeg;
+@property(nonatomic, strong) CAShapeLayer *rightLeg;
+- (void)startLimbMotion;
+- (void)stopLimbMotion;
+@end
+
+@implementation AZRASpiderFigure
+
+- (CAShapeLayer *)limbLayerWithPath:(UIBezierPath *)path {
+    CAShapeLayer *shape = [CAShapeLayer layer];
+    shape.frame = self.bounds;
+    shape.path = path.CGPath;
+    shape.fillColor = UIColor.clearColor.CGColor;
+    shape.strokeColor = UIColor.blackColor.CGColor;
+    shape.lineWidth = 1.65;
+    shape.lineCap = kCALineCapRound;
+    shape.lineJoin = kCALineJoinRound;
+    return shape;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+
+    self.backgroundColor = UIColor.clearColor;
+    self.opaque = NO;
+    self.userInteractionEnabled = NO;
+
+    // Four elegant, tapered-looking limbs. Their separate layers allow
+    // restrained joint movement without turning the figure into a cartoon.
+    UIBezierPath *leftArmPath = [UIBezierPath bezierPath];
+    [leftArmPath moveToPoint:CGPointMake(7.0, 9.0)];
+    [leftArmPath addCurveToPoint:CGPointMake(1.0, 5.0)
+                   controlPoint1:CGPointMake(4.5, 7.0)
+                   controlPoint2:CGPointMake(2.5, 3.8)];
+
+    UIBezierPath *rightArmPath = [UIBezierPath bezierPath];
+    [rightArmPath moveToPoint:CGPointMake(11.0, 9.0)];
+    [rightArmPath addCurveToPoint:CGPointMake(17.0, 5.0)
+                     controlPoint1:CGPointMake(13.5, 7.0)
+                     controlPoint2:CGPointMake(15.5, 3.8)];
+
+    UIBezierPath *leftLegPath = [UIBezierPath bezierPath];
+    [leftLegPath moveToPoint:CGPointMake(8.0, 15.0)];
+    [leftLegPath addCurveToPoint:CGPointMake(3.0, 22.0)
+                   controlPoint1:CGPointMake(6.5, 18.0)
+                   controlPoint2:CGPointMake(4.0, 18.5)];
+
+    UIBezierPath *rightLegPath = [UIBezierPath bezierPath];
+    [rightLegPath moveToPoint:CGPointMake(10.0, 15.0)];
+    [rightLegPath addCurveToPoint:CGPointMake(15.0, 22.0)
+                    controlPoint1:CGPointMake(11.5, 18.0)
+                    controlPoint2:CGPointMake(14.0, 18.5)];
+
+    _leftArm = [self limbLayerWithPath:leftArmPath];
+    _rightArm = [self limbLayerWithPath:rightArmPath];
+    _leftLeg = [self limbLayerWithPath:leftLegPath];
+    _rightLeg = [self limbLayerWithPath:rightLegPath];
+
+    _leftArm.anchorPoint = CGPointMake(7.0 / 18.0, 9.0 / 23.0);
+    _leftArm.position = CGPointMake(7.0, 9.0);
+    _rightArm.anchorPoint = CGPointMake(11.0 / 18.0, 9.0 / 23.0);
+    _rightArm.position = CGPointMake(11.0, 9.0);
+    _leftLeg.anchorPoint = CGPointMake(8.0 / 18.0, 15.0 / 23.0);
+    _leftLeg.position = CGPointMake(8.0, 15.0);
+    _rightLeg.anchorPoint = CGPointMake(10.0 / 18.0, 15.0 / 23.0);
+    _rightLeg.position = CGPointMake(10.0, 15.0);
+
+    [self.layer addSublayer:_leftArm];
+    [self.layer addSublayer:_rightArm];
+    [self.layer addSublayer:_leftLeg];
+    [self.layer addSublayer:_rightLeg];
+
+    // Compact torso with a narrow waist.
+    CAShapeLayer *torso = [CAShapeLayer layer];
+    UIBezierPath *torsoPath = [UIBezierPath bezierPath];
+    [torsoPath moveToPoint:CGPointMake(7.1, 7.1)];
+    [torsoPath addCurveToPoint:CGPointMake(8.0, 16.0)
+                 controlPoint1:CGPointMake(6.8, 10.0)
+                 controlPoint2:CGPointMake(7.1, 13.7)];
+    [torsoPath addQuadCurveToPoint:CGPointMake(10.0, 16.0)
+                     controlPoint:CGPointMake(9.0, 16.8)];
+    [torsoPath addCurveToPoint:CGPointMake(10.9, 7.1)
+                 controlPoint1:CGPointMake(10.9, 13.7)
+                 controlPoint2:CGPointMake(11.2, 10.0)];
+    [torsoPath closePath];
+    torso.path = torsoPath.CGPath;
+    torso.fillColor = UIColor.blackColor.CGColor;
+    [self.layer addSublayer:torso];
+
+    // Mask-shaped head: rounded crown and a subtle tapered jaw.
+    CAShapeLayer *head = [CAShapeLayer layer];
+    UIBezierPath *headPath = [UIBezierPath bezierPath];
+    [headPath moveToPoint:CGPointMake(9.0, 0.6)];
+    [headPath addCurveToPoint:CGPointMake(13.0, 4.0)
+                controlPoint1:CGPointMake(12.8, 0.5)
+                controlPoint2:CGPointMake(13.5, 2.8)];
+    [headPath addQuadCurveToPoint:CGPointMake(9.0, 7.4)
+                    controlPoint:CGPointMake(12.5, 7.1)];
+    [headPath addQuadCurveToPoint:CGPointMake(5.0, 4.0)
+                    controlPoint:CGPointMake(5.5, 7.1)];
+    [headPath addCurveToPoint:CGPointMake(9.0, 0.6)
+                controlPoint1:CGPointMake(4.5, 2.8)
+                controlPoint2:CGPointMake(5.2, 0.5)];
+    [headPath closePath];
+    head.path = headPath.CGPath;
+    head.fillColor = UIColor.blackColor.CGColor;
+    [self.layer addSublayer:head];
+
+    return self;
+}
+
+- (void)startLimbMotion {
+    NSArray *layers = @[_leftArm, _rightArm, _leftLeg, _rightLeg];
+    NSArray *angles = @[@(-0.34), @(0.34), @(0.22), @(-0.22)];
+    NSArray *durations = @[@0.42, @0.46, @0.55, @0.51];
+
+    for (NSUInteger i = 0; i < layers.count; i++) {
+        CALayer *limb = layers[i];
+        CAKeyframeAnimation *motion =
+            [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
+        CGFloat angle = [angles[i] doubleValue];
+        motion.values = @[@0.0, @(angle), @(-angle * 0.55), @0.0];
+        motion.keyTimes = @[@0.0, @0.34, @0.68, @1.0];
+        motion.duration = [durations[i] doubleValue];
+        motion.repeatCount = HUGE_VALF;
+        motion.timingFunction =
+            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [limb addAnimation:motion forKey:@"azra.spider.limb"];
+    }
+}
+
+- (void)stopLimbMotion {
+    [_leftArm removeAnimationForKey:@"azra.spider.limb"];
+    [_rightArm removeAnimationForKey:@"azra.spider.limb"];
+    [_leftLeg removeAnimationForKey:@"azra.spider.limb"];
+    [_rightLeg removeAnimationForKey:@"azra.spider.limb"];
+}
+
+@end
+
+// =====================================
 // Window - Touch Passthrough
 // =====================================
 
@@ -978,7 +1136,7 @@ static BOOL AZRAReadBatteryTemperature(CGFloat *temperature) {
      * information readers. AppleSmartBattery is retained as a fallback.
      *
      * On these iOS battery services, Temperature is commonly reported
-     * as hundredths of a degree Celsius (e.g. 4100 = 41.00Â°C).
+     * as hundredths of a degree Celsius (e.g. 4100 = 41.00Ã‚Â°C).
      * Do NOT interpret it as Kelvin.
      */
     const char *serviceNames[] = {
@@ -1074,8 +1232,8 @@ static UIColor *AZRAColorForBatteryTemperature(
     CGFloat temperature
 ) {
 
-    // Below 39Â°C: Green
-    if (temperature < 39.0) {
+    // Below 37Ã‚Â°C: Green
+    if (temperature < 37.0) {
 
         return [UIColor colorWithRed:0.25
                                green:1.0
@@ -1083,8 +1241,8 @@ static UIColor *AZRAColorForBatteryTemperature(
                                alpha:1.0];
     }
 
-    // 39Â°C to below 45Â°C: Orange
-    if (temperature < 45.0) {
+    // 37Ã‚Â°C to below 42Ã‚Â°C: Orange
+    if (temperature < 42.0) {
 
         return [UIColor colorWithRed:1.0
                                green:0.43
@@ -1092,7 +1250,7 @@ static UIColor *AZRAColorForBatteryTemperature(
                                alpha:1.0];
     }
 
-    // 45Â°C and above: Red
+    // 42Ã‚Â°C and above: Red
     return [UIColor colorWithRed:1.0
                            green:0.12
                             blue:0.16
@@ -1382,6 +1540,27 @@ static void AZRAUpdateMusic(void) {
 
     azraIsPlaying = playing;
 
+    // Music always wins: interrupt and hide the spider if playback starts.
+    if (playing && azraSpiderAnimating) {
+        azraSpiderPending = YES;
+        azraSpiderAnimating = NO;
+        [azraSpiderContainer.layer removeAllAnimations];
+        [azraSpiderFigure.layer removeAllAnimations];
+        [(AZRASpiderFigure *)azraSpiderFigure stopLimbMotion];
+        azraSpiderContainer.hidden = YES;
+        azraSpiderContainer.alpha = 1.0;
+        azraSpiderFigure.alpha = 0.0;
+        azraSpiderFigure.transform = CGAffineTransformMakeTranslation(0.0, -25.0);
+        azraSpiderWeb.strokeEnd = 0.0;
+    }
+
+    // A charging animation never competes with the music presentation.
+    if (!playing && azraSpiderPending && !azraSpiderAnimating) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            AZRAPlaySpiderAnimation();
+        });
+    }
+
     [(AZRAIdleFaceView *)azraIdleFace
         setFaceActive:!playing];
 
@@ -1650,7 +1829,159 @@ static void AZRAUpdateLayout(BOOL animated) {
 @interface AZRAIslandController : UIViewController
 @end
 
+static void AZRAPlaySpiderAnimation(void) {
+    if (!azraSpiderContainer || !azraSpiderFigure || !azraSpiderWeb ||
+        azraSpiderAnimating || azraIsPlaying) {
+        if (azraIsPlaying) azraSpiderPending = YES;
+        return;
+    }
+
+    azraSpiderPending = NO;
+    azraSpiderAnimating = YES;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *container = azraSpiderContainer;
+        UIView *figure = azraSpiderFigure;
+        CAShapeLayer *web = azraSpiderWeb;
+
+        if (!container || !figure || !web) {
+            azraSpiderAnimating = NO;
+            return;
+        }
+
+        [container.layer removeAllAnimations];
+        [figure.layer removeAllAnimations];
+        [(AZRASpiderFigure *)figure stopLimbMotion];
+
+        container.hidden = NO;
+        container.alpha = 1.0;
+        container.transform = CGAffineTransformIdentity;
+        figure.alpha = 0.0;
+        figure.transform = CGAffineTransformMakeTranslation(0.0, -25.0);
+        web.strokeEnd = 0.0;
+
+        CABasicAnimation *threadDrop =
+            [CABasicAnimation animationWithKeyPath:@"strokeEnd"];
+        threadDrop.fromValue = @0.0;
+        threadDrop.toValue = @1.0;
+        threadDrop.duration = 0.62;
+        threadDrop.timingFunction =
+            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        web.strokeEnd = 1.0;
+        [web addAnimation:threadDrop forKey:@"azra.spider.web.drop"];
+
+        [UIView animateWithDuration:0.68
+                              delay:0.0
+             usingSpringWithDamping:0.78
+              initialSpringVelocity:0.25
+                            options:UIViewAnimationOptionBeginFromCurrentState
+                         animations:^{
+            figure.alpha = 1.0;
+            figure.transform = CGAffineTransformIdentity;
+        } completion:^(BOOL finished) {
+            if (!finished || !azraSpiderAnimating) return;
+
+            [(AZRASpiderFigure *)figure startLimbMotion];
+
+            // A brief, restrained hanging pose before the climb.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                         (int64_t)(1.15 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                if (!azraSpiderAnimating || !azraSpiderFigure) return;
+
+                [(AZRASpiderFigure *)figure stopLimbMotion];
+
+                // Climb smoothly back into the capsule; the capsule is
+                // already layered above the spider and masks its entrance.
+                [UIView animateWithDuration:0.92
+                                      delay:0.0
+                                    options:UIViewAnimationOptionCurveEaseInOut
+                                 animations:^{
+                    figure.transform = CGAffineTransformMakeTranslation(0.0, -48.0);
+                    figure.alpha = 0.0;
+                    container.alpha = 0.0;
+                    web.strokeEnd = 0.0;
+                } completion:^(BOOL done) {
+                    container.hidden = YES;
+                    container.alpha = 1.0;
+                    figure.alpha = 0.0;
+                    figure.transform = CGAffineTransformMakeTranslation(0.0, -25.0);
+                    web.strokeEnd = 0.0;
+                    [container.layer removeAllAnimations];
+                    [figure.layer removeAllAnimations];
+                    azraSpiderAnimating = NO;
+                }];
+            });
+        }];
+    });
+}
+
 @implementation AZRAIslandController
+
+- (void)setupSpider {
+    if (azraSpiderContainer) return;
+
+    azraSpiderContainer = [[UIView alloc] initWithFrame:CGRectZero];
+    azraSpiderContainer.backgroundColor = UIColor.clearColor;
+    azraSpiderContainer.opaque = NO;
+    azraSpiderContainer.userInteractionEnabled = NO;
+    azraSpiderContainer.clipsToBounds = NO;
+
+    azraSpiderWeb = [CAShapeLayer layer];
+    azraSpiderWeb.strokeColor = [UIColor colorWithWhite:0.0 alpha:0.82].CGColor;
+    azraSpiderWeb.fillColor = UIColor.clearColor.CGColor;
+    azraSpiderWeb.lineWidth = 0.8;
+    azraSpiderWeb.lineCap = kCALineCapRound;
+    [azraSpiderContainer.layer addSublayer:azraSpiderWeb];
+
+    azraSpiderFigure = [[AZRASpiderFigure alloc] initWithFrame:CGRectMake(3.0, 22.0, 18.0, 23.0)];
+    azraSpiderFigure.alpha = 0.0;
+    [azraSpiderContainer addSubview:azraSpiderFigure];
+
+    // Add the spider first; the capsule is brought above it afterwards.
+    [self.view addSubview:azraSpiderContainer];
+    [self.view bringSubviewToFront:azraCapsule];
+    azraSpiderContainer.hidden = YES;
+}
+
+- (void)layoutSpider {
+    if (!azraSpiderContainer || !azraCapsule) return;
+
+    CGRect capsuleFrame = azraCapsule.frame;
+    azraSpiderContainer.frame =
+        CGRectMake(CGRectGetMidX(capsuleFrame) - 12.0,
+                   CGRectGetMaxY(capsuleFrame) - 1.0,
+                   24.0, 54.0);
+
+    azraSpiderWeb.frame = azraSpiderContainer.bounds;
+    UIBezierPath *webPath = [UIBezierPath bezierPath];
+    [webPath moveToPoint:CGPointMake(12.0, 0.0)];
+    [webPath addLineToPoint:CGPointMake(12.0, 24.0)];
+    azraSpiderWeb.path = webPath.CGPath;
+    azraSpiderFigure.frame = CGRectMake(3.0, 22.0, 18.0, 23.0);
+    [self.view bringSubviewToFront:azraCapsule];
+}
+
+- (void)batteryStateChanged:(NSNotification *)notification {
+    UIDeviceBatteryState state = UIDevice.currentDevice.batteryState;
+    BOOL charging =
+        (state == UIDeviceBatteryStateCharging ||
+         state == UIDeviceBatteryStateFull);
+
+    if (charging && !azraWasCharging) {
+        azraWasCharging = YES;
+
+        if (azraIsPlaying) {
+            azraSpiderPending = YES;
+        } else {
+            AZRAPlaySpiderAnimation();
+        }
+    } else if (!charging) {
+        azraWasCharging = NO;
+        // A pending animation belongs to this charging session only.
+        if (!azraSpiderAnimating) azraSpiderPending = NO;
+    }
+}
 
 - (void)viewDidLoad {
 
@@ -1731,7 +2062,10 @@ static void AZRAUpdateLayout(BOOL animated) {
     [azraCapsule addSubview:azraPlayerIcon];
     [azraCapsule addSubview:azraEqualizer];
 
+    [self setupSpider];
     [self.view addSubview:azraCapsule];
+    [self.view bringSubviewToFront:azraCapsule];
+    [self layoutSpider];
 
     UITapGestureRecognizer *tap =
         [[UITapGestureRecognizer alloc]
@@ -1746,6 +2080,12 @@ static void AZRAUpdateLayout(BOOL animated) {
 
     NSNotificationCenter *center =
         NSNotificationCenter.defaultCenter;
+
+    UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+    [center addObserver:self
+               selector:@selector(batteryStateChanged:)
+                   name:UIDeviceBatteryStateDidChangeNotification
+                 object:nil];
 
     [center addObserver:self
                selector:@selector(screenChanged:)
@@ -1793,6 +2133,19 @@ static void AZRAUpdateLayout(BOOL animated) {
     AZRARequestNowPlayingInfo();
     AZRAUpdateMusic();
     AZRAUpdateBatteryTemperature();
+
+    UIDeviceBatteryState initialBatteryState = UIDevice.currentDevice.batteryState;
+    azraWasCharging =
+        (initialBatteryState == UIDeviceBatteryStateCharging ||
+         initialBatteryState == UIDeviceBatteryStateFull);
+
+    if (azraWasCharging) {
+        if (azraIsPlaying) {
+            azraSpiderPending = YES;
+        } else {
+            AZRAPlaySpiderAnimation();
+        }
+    }
 }
 
 - (void)refreshMusic:(NSTimer *)timer {
@@ -1819,6 +2172,7 @@ static void AZRAUpdateLayout(BOOL animated) {
 
         AZRALoadPreferences();
         AZRAUpdateLayout(NO);
+        [self layoutSpider];
         AZRAUpdateBatteryTemperature();
     });
 }
@@ -1828,9 +2182,19 @@ static void AZRAUpdateLayout(BOOL animated) {
     azraExpanded = !azraExpanded;
 
     AZRAUpdateLayout(YES);
+    [self layoutSpider];
 }
 
 - (void)dealloc {
+
+    azraSpiderAnimating = NO;
+    azraSpiderPending = NO;
+    [azraSpiderFigure.layer removeAllAnimations];
+    [(AZRASpiderFigure *)azraSpiderFigure stopLimbMotion];
+    [azraSpiderContainer removeFromSuperview];
+    azraSpiderContainer = nil;
+    azraSpiderFigure = nil;
+    azraSpiderWeb = nil;
 
     [azraMusicTimer invalidate];
     [azraClockTimer invalidate];
