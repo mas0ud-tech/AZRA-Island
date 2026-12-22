@@ -1074,8 +1074,8 @@ static UIColor *AZRAColorForBatteryTemperature(
     CGFloat temperature
 ) {
 
-    // Below 37Â°C: Green
-    if (temperature < 37.0) {
+    // Below 39Â°C: Green
+    if (temperature < 39.0) {
 
         return [UIColor colorWithRed:0.25
                                green:1.0
@@ -1083,8 +1083,8 @@ static UIColor *AZRAColorForBatteryTemperature(
                                alpha:1.0];
     }
 
-    // 37Â°C to below 42Â°C: Orange
-    if (temperature < 42.0) {
+    // 39Â°C to below 45Â°C: Orange
+    if (temperature < 45.0) {
 
         return [UIColor colorWithRed:1.0
                                green:0.43
@@ -1092,7 +1092,7 @@ static UIColor *AZRAColorForBatteryTemperature(
                                alpha:1.0];
     }
 
-    // 42Â°C and above: Red
+    // 45Â°C and above: Red
     return [UIColor colorWithRed:1.0
                            green:0.12
                             blue:0.16
