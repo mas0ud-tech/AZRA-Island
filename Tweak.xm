@@ -970,80 +970,100 @@ static BOOL AZRAReadBatteryTemperature(CGFloat *temperature) {
         !getMatchingService ||
         !createProperties ||
         !objectRelease) {
-
         return NO;
     }
 
-    CFMutableDictionaryRef matching =
-        serviceMatching("AppleSmartBattery");
+    /*
+     * IOPMPowerSource is the power-source dictionary used by battery
+     * information readers. AppleSmartBattery is retained as a fallback.
+     *
+     * On these iOS battery services, Temperature is commonly reported
+     * as hundredths of a degree Celsius (e.g. 4100 = 41.00Â°C).
+     * Do NOT interpret it as Kelvin.
+     */
+    const char *serviceNames[] = {
+        "IOPMPowerSource",
+        "AppleSmartBattery"
+    };
 
-    if (!matching) return NO;
+    for (NSUInteger index = 0;
+         index < sizeof(serviceNames) / sizeof(serviceNames[0]);
+         index++) {
 
-    io_service_t service =
-        getMatchingService(0, matching);
+        CFMutableDictionaryRef matching =
+            serviceMatching(serviceNames[index]);
 
-    if (!service) return NO;
+        if (!matching) continue;
 
-    CFMutableDictionaryRef properties = NULL;
+        io_service_t service =
+            getMatchingService(0, matching);
 
-    kern_return_t result =
-        createProperties(
-            service,
-            &properties,
-            kCFAllocatorDefault,
-            0
-        );
+        if (!service) continue;
 
-    objectRelease(service);
+        CFMutableDictionaryRef properties = NULL;
 
-    if (result != KERN_SUCCESS || !properties) {
-        return NO;
-    }
+        kern_return_t result =
+            createProperties(
+                service,
+                &properties,
+                kCFAllocatorDefault,
+                0
+            );
 
-    CFTypeRef temperatureValue =
-        CFDictionaryGetValue(
-            properties,
-            CFSTR("Temperature")
-        );
+        objectRelease(service);
 
-    CGFloat batteryTemperature = NAN;
+        if (result != KERN_SUCCESS || !properties) {
+            continue;
+        }
 
-    if (temperatureValue &&
-        CFGetTypeID(temperatureValue) == CFNumberGetTypeID()) {
+        CFTypeRef temperatureValue =
+            CFDictionaryGetValue(
+                properties,
+                CFSTR("Temperature")
+            );
 
         double raw = 0.0;
+        BOOL hasNumber = NO;
 
-        if (CFNumberGetValue(
-            (CFNumberRef)temperatureValue,
-            kCFNumberDoubleType,
-            &raw
-        )) {
+        if (temperatureValue &&
+            CFGetTypeID(temperatureValue) == CFNumberGetTypeID()) {
 
-            // Expected format: 0.1 Kelvin.
-            if (isfinite(raw) &&
-                raw >= 2000.0 &&
-                raw <= 4000.0) {
-
-                batteryTemperature =
-                    (raw / 10.0) - 273.15;
-            }
+            hasNumber = CFNumberGetValue(
+                (CFNumberRef)temperatureValue,
+                kCFNumberDoubleType,
+                &raw
+            );
         }
+
+        CFRelease(properties);
+
+        if (!hasNumber || !isfinite(raw)) {
+            continue;
+        }
+
+        CGFloat batteryTemperature = (CGFloat)(raw / 100.0);
+
+        /*
+         * Physical sanity check prevents invalid values or a different
+         * property scale from accidentally changing the face color.
+         */
+        if (batteryTemperature < 0.0 ||
+            batteryTemperature > 80.0) {
+            continue;
+        }
+
+        if (temperature) {
+            *temperature = batteryTemperature;
+        }
+
+        return YES;
     }
 
-    CFRelease(properties);
-
-    if (!isfinite(batteryTemperature) ||
-        batteryTemperature < 0.0 ||
-        batteryTemperature > 80.0) {
-
-        return NO;
-    }
-
-    if (temperature) {
-        *temperature = batteryTemperature;
-    }
-
-    return YES;
+    /*
+     * If SpringBoard cannot read either registry service (for example
+     * because of an entitlement restriction), keep the last valid color.
+     */
+    return NO;
 }
 
 // =====================================
@@ -1054,7 +1074,7 @@ static UIColor *AZRAColorForBatteryTemperature(
     CGFloat temperature
 ) {
 
-    // Below 37°C: Green
+    // Below 37Â°C: Green
     if (temperature < 37.0) {
 
         return [UIColor colorWithRed:0.25
@@ -1063,7 +1083,7 @@ static UIColor *AZRAColorForBatteryTemperature(
                                alpha:1.0];
     }
 
-    // 37°C to below 42°C: Orange
+    // 37Â°C to below 42Â°C: Orange
     if (temperature < 42.0) {
 
         return [UIColor colorWithRed:1.0
@@ -1072,7 +1092,7 @@ static UIColor *AZRAColorForBatteryTemperature(
                                alpha:1.0];
     }
 
-    // 42°C and above: Red
+    // 42Â°C and above: Red
     return [UIColor colorWithRed:1.0
                            green:0.12
                             blue:0.16
